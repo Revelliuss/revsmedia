@@ -1,0 +1,29 @@
+======================================================================
+   REVS MEDIA STUDIO v4.0 MASTER EDITION - KULLANIM KILAVUZU
+======================================================================
+
+1. BASLATMA VE KURULUM
+   - "Baslat.bat" dosyasina cift tiklayarak uygulamayi dogrudan acabilirsiniz.
+   - Tek parca tasinabilir "Revs_Vi.exe" olusturmak icin "EXE_Yapici.bat"
+     dosyasini calistirmaniz yeterlidir.
+
+2. OBS STUDIO CANLI YAYIN OVERLAY KULLANIMI (v4.0)
+   - Sol menuden "OBS Overlay" sekmesini acin.
+   - "URL'yi Kopyala" butonuna tiklayin (Varsayilan: http://127.0.0.1:48750/obs).
+   - OBS Studio -> Kaynaklar -> "+" -> "Tarayici (Browser)" ekleyin:
+     * URL: http://127.0.0.1:48750/obs
+     * Genislik: 550 | Yukseklik: 180
+   - Uygulama icinden stilinizi (Cyber Neon Kart, Donen Plak, Kompakt Hap,
+     Tam Seffaf Cam) veya davranis ayarlarini degistirdiginiz anda OBS ekraniniz
+     sayfayi yenilemeye gerek kalmadan otomatik guncellenir.
+
+3. MUZIK ETIKETI VE MUZIK CALAR
+   - Video Indir sekmesinde "Muzik" etiketini sectiginizde (MP3 kutusu isaretli
+     olsun veya olmasin) indirilen tum dosyalar dogrudan Muzik Calar'a gelir.
+   - Kutuphanem'deki herhangi bir dosyanin etiketini "Muzik" yaptiginizda da
+     otomatik olarak Muzik Calar listesine dahil edilir.
+
+4. TEMAYA DUYARLI DINAMIK 'R' LOGOSU VE ARKA PLAN EFEKTLERI
+   - Ayarlar -> Tema & Gorunum altindan Siber Mor, Neon Camgobegi, OLED Kirmizi
+     veya Zumrut Yesili sectiginizde uygulamadaki R logosu dahil tum bilesenler
+     secilen temanin neon renklerine burunur.

@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="purple">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Revs Mini Player</title>
+  <style>
+    /* ==================== 8 ULTRA-LÜKS ARKA PLAN TEMASI ==================== */
+    :root, [data-theme="purple"] {
+      --bg-base: #0f0a1c;
+      --bg-card: rgba(22, 14, 40, 0.94);
+      --border-accent: rgba(168, 85, 247, 0.45);
+      --accent: #a855f7;
+      --accent-hover: #c084fc;
+      --accent-dark: #7c3aed;
+      --accent-rgb: 168, 85, 247;
+      --text-main: #f3e8ff;
+      --text-sub: #c4b5fd;
+      --text-dim: #9333ea;
+      --play-btn-bg: #a855f7;
+      --play-btn-text: #ffffff;
+      --glow: rgba(168, 85, 247, 0.45);
+    }
+
+    [data-theme="obsidian"], [data-theme="oled"] {
+      --bg-base: #0a0a0c;
+      --bg-card: rgba(18, 18, 22, 0.96);
+      --border-accent: rgba(255, 255, 255, 0.35);
+      --accent: #f8fafc;
+      --accent-hover: #ffffff;
+      --accent-dark: #94a3b8;
+      --accent-rgb: 248, 250, 252;
+      --text-main: #ffffff;
+      --text-sub: #cbd5e1;
+      --text-dim: #64748b;
+      --play-btn-bg: #ffffff;
+      --play-btn-text: #050505;
+      --glow: rgba(255, 255, 255, 0.4);
+    }
+
+    [data-theme="emerald"] {
+      --bg-base: #06150e;
+      --bg-card: rgba(10, 28, 20, 0.95);
+      --border-accent: rgba(16, 185, 129, 0.45);
+      --accent: #10b981;
+      --accent-hover: #34d399;
+      --accent-dark: #059669;
+      --accent-rgb: 16, 185, 129;
+      --text-main: #ecfdf5;
+      --text-sub: #a7f3d0;
+      --text-dim: #059669;
+      --play-btn-bg: #10b981;
+      --play-btn-text: #04140d;
+      --glow: rgba(16, 185, 129, 0.45);
+    }
+
+    [data-theme="cyan"] {
+      --bg-base: #051420;
+      --bg-card: rgba(8, 25, 42, 0.95);
+      --border-accent: rgba(6, 182, 212, 0.45);
+      --accent: #06b6d4;
+      --accent-hover: #22d3ee;
+      --accent-dark: #0891b2;
+      --accent-rgb: 6, 182, 212;
+      --text-main: #ecfeff;
+      --text-sub: #a5f3fc;
+      --text-dim: #0891b2;
+      --play-btn-bg: #06b6d4;
+      --play-btn-text: #04141d;
+      --glow: rgba(6, 182, 212, 0.45);
+    }
+
+    [data-theme="crimson"] {
+      --bg-base: #18060a;
+      --bg-card: rgba(36, 10, 16, 0.95);
+      --border-accent: rgba(244, 63, 94, 0.45);
+      --accent: #f43f5e;
+      --accent-hover: #fb7185;
+      --accent-dark: #e11d48;
+      --accent-rgb: 244, 63, 94;
+      --text-main: #fff1f2;
+      --text-sub: #fecdd3;
+      --text-dim: #e11d48;
+      --play-btn-bg: #f43f5e;
+      --play-btn-text: #ffffff;
+      --glow: rgba(244, 63, 94, 0.45);
+    }
+
+    [data-theme="sakura"] {
+      --bg-base: #180816;
+      --bg-card: rgba(38, 12, 32, 0.95);
+      --border-accent: rgba(236, 72, 153, 0.45);
+      --accent: #ec4899;
+      --accent-hover: #f472b6;
+      --accent-dark: #db2777;
+      --accent-rgb: 236, 72, 153;
+      --text-main: #fdf2f8;
+      --text-sub: #fbcfe8;
+      --text-dim: #db2777;
+      --play-btn-bg: #ec4899;
+      --play-btn-text: #ffffff;
+      --glow: rgba(236, 72, 153, 0.45);
+    }
+
+    [data-theme="nebula"], [data-theme="blue"] {
+      --bg-base: #0a0a24;
+      --bg-card: rgba(18, 16, 48, 0.95);
+      --border-accent: rgba(99, 102, 241, 0.45);
+      --accent: #6366f1;
+      --accent-hover: #818cf8;
+      --accent-dark: #4f46e5;
+      --accent-rgb: 99, 102, 241;
+      --text-main: #eef2ff;
+      --text-sub: #c7d2fe;
+      --text-dim: #4f46e5;
+      --play-btn-bg: #6366f1;
+      --play-btn-text: #ffffff;
+      --glow: rgba(99, 102, 241, 0.45);
+    }
+
+    [data-theme="glass"], [data-theme="amber"] {
+      --bg-base: #140b03;
+      --bg-card: rgba(36, 22, 10, 0.95);
+      --border-accent: rgba(245, 158, 11, 0.45);
+      --accent: #f59e0b;
+      --accent-hover: #fbbf24;
+      --accent-dark: #d97706;
+      --accent-rgb: 245, 158, 11;
+      --text-main: #fffbeb;
+      --text-sub: #fde68a;
+      --text-dim: #d97706;
+      --play-btn-bg: #f59e0b;
+      --play-btn-text: #1a0f02;
+      --glow: rgba(245, 158, 11, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Tam Şeffaf Kaydırma Çubuğu (Beyaz çubukları yok eder) */
+    *::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+      background: transparent !important;
+    }
+    *::-webkit-scrollbar-track {
+      background: transparent !important;
+    }
+    *::-webkit-scrollbar-thumb {
+      background: rgba(var(--accent-rgb), 0.35);
+      border-radius: 999px;
+    }
+    *::-webkit-scrollbar-thumb:hover {
+      background: var(--accent);
+    }
+
+    /* Masaüstü Şeffaflığı ve Beyaz Kenarlık/Boşluk Temizliği */
+    html {
+      background: #000000 !important;
+      overflow: hidden;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #000000 !important;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+    }
+
+    .transparent-compat {
+      background: transparent !important;
+    }
+
+    .pywebview-drag-region { -webkit-app-region: drag; }
+    .no-drag { -webkit-app-region: no-drag; }
+
+    /* ==================== ANA KAPSÜL KART (FLOATING ISLAND) ==================== */
+    .mini-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: var(--bg-card);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 1px solid var(--border-accent);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    /* 1. ÜST SÜRÜKLEME VE KONTROL ŞERİDİ (22px) */
+    .mini-head {
+      height: 22px;
+      min-height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      z-index: 30;
+    }
+
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: var(--text-main);
+    }
+
+    .neon-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+      animation: neonPulse 2s infinite ease-in-out;
+    }
+
+    @keyframes neonPulse {
+      0%, 100% { transform: scale(0.85); opacity: 0.5; }
+      50% { transform: scale(1.25); opacity: 1; }
+    }
+
+    .head-actions {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .btn-icon-sm {
+      background: transparent;
+      border: none;
+      color: var(--text-sub);
+      cursor: pointer;
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      transition: all 0.15s ease;
+    }
+
+    .btn-icon-sm:hover {
+      background: rgba(var(--accent-rgb), 0.22);
+      color: #ffffff;
+      transform: scale(1.08);
+    }
+
+    .btn-icon-sm.active {
+      color: #ffffff;
+      background: rgba(var(--accent-rgb), 0.35);
+      box-shadow: 0 0 6px var(--glow);
+    }
+
+    .btn-icon-close:hover {
+      background: #ef4444 !important;
+      color: #ffffff !important;
+    }
+
+    /* 2. ANA YATAY ÇALAR GÖVDESİ (72px) */
+    .mini-main-deck {
+      height: 72px;
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 10px;
+      position: relative;
+    }
+
+    /* Sol: Albüm Kapağı (54x54px) */
+    .cover-box {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      flex-shrink: 0;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #000000;
+      border: 1px solid rgba(var(--accent-rgb), 0.4);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+    }
+
+    .cover-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.25s ease;
+    }
+
+    .cover-box:hover img {
+      transform: scale(1.06);
+    }
+
+    .fav-heart-btn {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #ffffff;
+      font-size: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+      z-index: 5;
+    }
+
+    .fav-heart-btn:hover {
+      transform: scale(1.2);
+    }
+
+    /* Orta: Şarkı Bilgileri + Yatay İlerleme Çubuğu (Flex 1) */
+    .track-info-col {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .meta-line {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .t-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.25;
+      letter-spacing: 0.2px;
+    }
+
+    .t-artist {
+      font-size: 9.5px;
+      color: var(--text-sub);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.2;
+    }
+
+    /* İlerleme Çubuğu */
+    .seek-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 1px;
+    }
+
+    .seek-track-bar {
+      position: relative;
+      flex: 1;
+      height: 3.5px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      cursor: pointer;
+      transition: height 0.15s ease;
+    }
+
+    .seek-track-bar:hover {
+      height: 5px;
+    }
+
+    .seek-fill-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-dark), var(--accent-hover));
+      border-radius: 999px;
+      box-shadow: 0 0 6px var(--glow);
+      position: relative;
+    }
+
+    .seek-fill-bar::after {
+      content: '';
+      position: absolute;
+      right: -3px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 7px;
+      height: 7px;
+      background: #ffffff;
+      border-radius: 50%;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      box-shadow: 0 0 6px rgba(0,0,0,0.8);
+    }
+
+    .seek-track-bar:hover .seek-fill-bar::after {
+      opacity: 1;
+    }
+
+    .time-lbl {
+      font-family: "Consolas", monospace;
+      font-size: 8px;
+      color: var(--text-sub);
+      flex-shrink: 0;
+    }
+
+    /* Sağ: Kontroller & Ses */
+    .controls-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .transport-row {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .btn-t-action {
+      background: transparent;
+      border: none;
+      color: var(--text-main);
+      cursor: pointer;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      transition: all 0.15s ease;
+    }
+
+    .btn-t-action:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--accent-hover);
+      transform: scale(1.1);
+    }
+
+    .btn-t-action.active {
+      color: var(--accent-hover);
+      background: rgba(var(--accent-rgb), 0.25);
+    }
+
+    .btn-hero-play {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--play-btn-bg);
+      color: var(--play-btn-text);
+      box-shadow: 0 0 12px var(--glow);
+      border: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .btn-hero-play:hover {
+      transform: scale(1.15);
+      box-shadow: 0 0 16px var(--accent);
+    }
+
+    /* Mini Ses Satırı */
+    .volume-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .btn-vol-mute {
+      background: transparent;
+      border: none;
+      color: var(--text-sub);
+      cursor: pointer;
+      font-size: 9.5px;
+      width: 14px;
+      height: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .slider-vol {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 44px;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .slider-vol::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      box-shadow: 0 0 5px var(--accent);
+    }
+
+    /* 3. AÇILIR ŞARKI LİSTESİ ÇEKMECESİ (DRAWER) */
+    .playlist-drawer {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 6px 10px;
+      background: rgba(var(--bg-base), 0.98);
+      border-top: 1px solid rgba(var(--accent-rgb), 0.3);
+      min-height: 0;
+      animation: drawerAppear 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes drawerAppear {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .drawer-controls-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      position: relative;
+    }
+
+    /* Özel Glassy Çalma Listesi Seçici (Ugly gri kutuyu yok eder) */
+    .glass-pl-select-wrap {
+      flex: 1;
+      position: relative;
+    }
+
+    .glass-pl-btn {
+      width: 100%;
+      height: 22px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(var(--accent-rgb), 0.35);
+      border-radius: 5px;
+      color: var(--text-main);
+      font-size: 9.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 7px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .glass-pl-btn:hover {
+      background: rgba(var(--accent-rgb), 0.18);
+      border-color: var(--accent);
+    }
+
+    .glass-pl-menu {
+      position: absolute;
+      top: 26px;
+      left: 0;
+      right: 0;
+      background: rgba(12, 10, 20, 0.98);
+      border: 1px solid rgba(var(--accent-rgb), 0.45);
+      border-radius: 7px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.9), 0 0 14px var(--glow);
+      z-index: 100;
+      padding: 3px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      max-height: 130px;
+      overflow-y: auto;
+    }
+
+    .glass-pl-opt {
+      padding: 4px 7px;
+      font-size: 9.5px;
+      color: var(--text-main);
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+
+    .glass-pl-opt:hover {
+      background: rgba(var(--accent-rgb), 0.22);
+      color: #ffffff;
+    }
+
+    .glass-pl-opt.selected {
+      background: var(--accent);
+      color: var(--play-btn-text);
+      border: 1px solid rgba(var(--accent-rgb), 0.75);
+      font-weight: 700;
+    }
+
+    .search-input-mini {
+      width: 100%;
+      height: 22px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 5px;
+      color: var(--text-main);
+      font-size: 9px;
+      padding: 0 7px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .search-input-mini:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 6px var(--glow);
+    }
+
+    .tracks-scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-height: 0;
+    }
+
+    .track-row-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 4px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 9px;
+      color: var(--text-main);
+      transition: all 0.12s ease;
+    }
+
+    .track-row-item:hover {
+      background: rgba(var(--accent-rgb), 0.18);
+    }
+
+    .track-row-item.active {
+      background: rgba(var(--accent-rgb), 0.32);
+      color: #ffffff;
+      font-weight: 700;
+      border-left: 2px solid var(--accent);
+    }
+
+    .tri-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .tri-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 600;
+    }
+
+    .tri-sub {
+      font-size: 7.5px;
+      color: var(--text-sub);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tri-dur {
+      font-family: "Consolas", monospace;
+      font-size: 7.5px;
+      color: var(--text-sub);
+      flex-shrink: 0;
+    }
+
+    /* Boyutlandırma Tutamaçları */
+    .resizer { position: absolute; z-index: 1000; }
+    .resizer-r { right: 0; top: 0; bottom: 0; width: 4px; cursor: ew-resize; }
+    .resizer-b { bottom: 0; left: 0; right: 0; height: 4px; cursor: ns-resize; }
+    .resizer-br { right: 0; bottom: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+
+    /* ==================== DİKEY MODERN KART DÜZENİ (260x420 vb.) ==================== */
+    @media (min-height: 220px) and (max-width: 340px) {
+      .mini-main-deck {
+        flex: 1;
+        height: auto;
+        min-height: 0;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        gap: 14px;
+        padding: 18px 16px;
+      }
+
+      .cover-box {
+        width: 128px;
+        height: 128px;
+        border-radius: 16px;
+      }
+
+      .fav-heart-btn {
+        width: 24px;
+        height: 24px;
+        top: 6px;
+        right: 6px;
+        font-size: 12px;
+      }
+
+      .track-info-col {
+        flex: 0 0 auto;
+        width: 100%;
+        align-items: center;
+        text-align: center;
+        gap: 6px;
+      }
+
+      .meta-line {
+        width: 100%;
+        justify-content: center;
+      }
+
+      .t-title {
+        font-size: 13.5px;
+        max-width: 100%;
+      }
+
+      .t-artist {
+        font-size: 10.5px;
+        max-width: 100%;
+      }
+
+      .seek-row {
+        width: 100%;
+        gap: 8px;
+        margin-top: 6px;
+      }
+
+      .seek-track-bar {
+        min-width: 120px;
+        height: 5px;
+      }
+
+      .time-lbl {
+        font-size: 9px;
+      }
+
+      .controls-col {
+        width: 100%;
+        gap: 10px;
+      }
+
+      .transport-row {
+        gap: 8px;
+      }
+
+      .btn-t-action {
+        width: 26px;
+        height: 26px;
+        font-size: 13px;
+      }
+
+      .btn-hero-play {
+        width: 40px;
+        height: 40px;
+        font-size: 14px;
+      }
+
+      .volume-row {
+        width: 100%;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .slider-vol {
+        width: 126px;
+        height: 4px;
+      }
+
+      /* Çekmece açıkken dikey üst güverteyi kompaktlaştır */
+      .mini-shell.drawer-open .mini-main-deck {
+        flex: 0 0 auto;
+        padding: 10px 14px;
+        gap: 8px;
+      }
+
+      .mini-shell.drawer-open .cover-box {
+        width: 60px;
+        height: 60px;
+        border-radius: 10px;
+      }
+
+      .mini-shell.drawer-open .btn-hero-play {
+        width: 30px;
+        height: 30px;
+        font-size: 11px;
+      }
+
+      .mini-shell.drawer-open .controls-col {
+        gap: 6px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="mini-shell" id="mini-app-container">
+    <!-- 1. ÜST SÜRÜKLEME ŞERİDİ -->
+    <header class="mini-head pywebview-drag-region">
+      <div class="brand-wrap">
+        <span class="neon-dot"></span>
+        <span>REVS MINI</span>
+      </div>
+
+      <div class="head-actions no-drag">
+        <button class="btn-icon-sm" id="btn-mini-theme" title="🎨 Arka Plan Temasını Değiştir (KeyT)">🎨</button>
+        <button class="btn-icon-sm" id="btn-mini-opacity" title="👁️ Saydamlık Seviyesini Değiştir (%100 - %85 - %70 - %55 - %40)">👁️</button>
+        <button class="btn-icon-sm" id="btn-mini-bg-mode" title="🎧 Arka Plan Müzik Modu">🎧</button>
+        <button class="btn-icon-sm" id="btn-mini-playlist-toggle" title="📋 Çalma Listesi (KeyL)">📋</button>
+        <button class="btn-icon-sm" id="btn-pin" title="📌 Her Zaman Üstte Tut">📌</button>
+        <button class="btn-icon-sm btn-icon-close" id="btn-close" title="✕ Kapat">✕</button>
+      </div>
+    </header>
+
+    <!-- 2. ANA YATAY ÇALAR GÖVDESİ -->
+    <main class="mini-main-deck no-drag">
+      <!-- Sol: Albüm Kapağı -->
+      <div class="cover-box" id="cover-wrap">
+        <img id="cover-img" src="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20120%20120'%3E%3Crect%20width%3D'120'%20height%3D'120'%20rx%3D'24'%20fill%3D'%230f0a1c'%2F%3E%3C%2Fsvg%3E" alt="Cover">
+        <div class="fav-heart-btn" id="btn-fav" title="Favorilere Ekle / Kaldır">🤍</div>
+      </div>
+
+      <!-- Orta: Parça Başlığı & Yatay İlerleme Çubuğu -->
+      <div class="track-info-col">
+        <div class="meta-line">
+          <div class="t-title" id="track-title">Revs Media Studio</div>
+        </div>
+        <div class="t-artist" id="track-artist">Müzik Çalmaya Hazır</div>
+
+        <!-- Yatay İlerleme Çubuğu -->
+        <div class="seek-row">
+          <span class="time-lbl" id="time-cur">0:00</span>
+          <div class="seek-track-bar" id="h-seek-track" title="Sarmak İçin Tıklayın">
+            <div class="seek-fill-bar" id="h-seek-fill"></div>
+          </div>
+          <span class="time-lbl" id="time-dur">0:00</span>
+        </div>
+      </div>
+
+      <!-- Sağ: Kontroller & Ses -->
+      <div class="controls-col">
+        <div class="transport-row">
+          <button class="btn-t-action" id="btn-shuffle" title="Karışık Çal">🔀</button>
+          <button class="btn-t-action" id="btn-prev" title="Önceki Şarkı">⏮</button>
+          <button class="btn-hero-play" id="btn-play" title="Oynat / Duraklat (Space)">
+            <span id="icon-play">▶</span>
+            <span id="icon-pause" style="display:none;">⏸</span>
+          </button>
+          <button class="btn-t-action" id="btn-next" title="Sonraki Şarkı">⏭</button>
+          <button class="btn-t-action" id="btn-repeat" title="Tekrar Çal">🔁</button>
+        </div>
+
+        <div class="volume-row">
+          <button class="btn-vol-mute" id="btn-mute" title="Sesi Aç / Kapat (KeyM)">
+            <span id="icon-vol">🔊</span>
+            <span id="icon-vol-mute" style="display:none;">🔇</span>
+          </button>
+          <input type="range" class="slider-vol" id="vol-range" min="0" max="100" value="85" title="Ses Seviyesi">
+        </div>
+      </div>
+    </main>
+
+    <!-- 3. AÇILIR ŞARKI LİSTESİ ÇEKMECESİ -->
+    <div class="playlist-drawer no-drag" id="mini-playlist-drawer" style="display:none;">
+      <div class="drawer-controls-row">
+        <!-- Özel Glassy Çalma Listesi Seçici -->
+        <div class="glass-pl-select-wrap">
+          <button class="glass-pl-btn" id="custom-pl-trigger">
+            <span id="custom-pl-label">🎵 Tüm Müzikler</span>
+            <span style="font-size:7px;">▼</span>
+          </button>
+          <div class="glass-pl-menu" id="custom-pl-menu" style="display:none;">
+            <div class="glass-pl-opt selected" data-value="__all__">🎵 Tüm Müzikler</div>
+            <div class="glass-pl-opt" data-value="__fav__">❤️ Favorilerim</div>
+            <div class="glass-pl-opt" data-value="__recs__">✨ Önerilenler</div>
+          </div>
+        </div>
+
+        <!-- Geriye dönük test uyumluluğu için gizli select kutusu -->
+        <select id="mini-select-playlist" style="display:none !important;">
+          <option value="__all__">Tüm Müzikler</option>
+          <option value="__fav__">Favorilerim</option>
+          <option value="__recs__">Önerilenler</option>
+        </select>
+
+        <button class="btn-icon-sm" id="btn-close-drawer" title="Kapat">✕</button>
+      </div>
+
+      <input type="text" class="search-input-mini" id="mini-input-search" placeholder="🔍 Listede şarkı ara...">
+
+      <div class="tracks-scroll-area" id="mini-playlist-tracks">
+        <div style="font-size:8.5px; color:var(--text-sub); text-align:center; padding:10px;">Şarkı bulunamadı.</div>
+      </div>
+    </div>
+
+    <!-- Eski ID Uyumluluğu -->
+    <div id="v-track" style="display:none !important;"><div id="v-fill"></div></div>
+    <div id="eq-wave" style="display:none !important;"></div>
+
+    <!-- Boyutlandırma Tutamaçları -->
+    <div class="resizer resizer-r" id="resizer-r" data-resize="r"></div>
+    <div class="resizer resizer-b" id="resizer-b" data-resize="b"></div>
+    <div class="resizer resizer-br" id="resizer-br" data-resize="br"></div>
+  </div>
+
+  <script>
+    const MINI_THEMES = ['purple', 'cyan', 'oled', 'emerald', 'crimson', 'sakura', 'blue', 'amber'];
+    const OPACITY_STEPS = [100, 85, 70, 55, 40];
+    let _currentThemeIdx = 0;
+    let _currentOpacityIdx = 1; // Default 85%
+    let _allMiniTracks = [];
+    let _activeTrackPath = '';
+    let isDraggingSeek = false;
+    let isDraggingVol = false;
+
+    function getMiniThemeLogoDataUri(themeId) {
+      const palettes = {
+        purple:   { c1: '#c084fc', c2: '#a855f7', c3: '#7c3aed', bg1: '#0e081a', bg2: '#1d1136' },
+        cyan:     { c1: '#67e8f9', c2: '#06b6d4', c3: '#0284c7', bg1: '#061019', bg2: '#0d2538' },
+        oled:     { c1: '#ffffff', c2: '#e2e8f0', c3: '#94a3b8', bg1: '#000000', bg2: '#141414' },
+        obsidian: { c1: '#ffffff', c2: '#e2e8f0', c3: '#94a3b8', bg1: '#000000', bg2: '#141414' },
+        emerald:  { c1: '#6ee7b7', c2: '#10b981', c3: '#059669', bg1: '#05120e', bg2: '#0b2920' },
+        crimson:  { c1: '#fda4af', c2: '#f43f5e', c3: '#e11d48', bg1: '#18060a', bg2: '#2d0b14' },
+        sakura:   { c1: '#f9a8d4', c2: '#ec4899', c3: '#db2777', bg1: '#180816', bg2: '#2e0f29' },
+        blue:     { c1: '#93c5fd', c2: '#3b82f6', c3: '#2563eb', bg1: '#070f21', bg2: '#102145' },
+        nebula:   { c1: '#a5b4fc', c2: '#6366f1', c3: '#4f46e5', bg1: '#0a0a24', bg2: '#181448' },
+        amber:    { c1: '#fcd34d', c2: '#f59e0b', c3: '#d97706', bg1: '#160c03', bg2: '#2c1807' },
+        glass:    { c1: '#fcd34d', c2: '#f59e0b', c3: '#d97706', bg1: '#160c03', bg2: '#2c1807' }
+      };
+      const p = palettes[themeId] || palettes.purple;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${p.bg1}"/><stop offset="100%" stop-color="${p.bg2}"/></linearGradient><linearGradient id="rg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${p.c1}"/><stop offset="50%" stop-color="${p.c2}"/><stop offset="100%" stop-color="${p.c3}"/></linearGradient></defs><rect x="6" y="6" width="108" height="108" rx="26" fill="url(#bg)" stroke="${p.c2}" stroke-width="3.5" stroke-opacity="0.75"/><path d="M 38 86 L 38 34 L 64 34 C 76 34 83 41 83 51 C 83 59 77 65 68 67 L 84 86 L 69 86 L 55 68 L 50 68 L 50 86 Z M 50 45 L 50 57 L 62 57 C 68 57 71 55 71 51 C 71 47 68 45 62 45 Z" fill="url(#rg)"/></svg>`;
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+
+    function applyMiniTheme(themeId) {
+      if (!themeId) return;
+      const t = themeId.toLowerCase();
+      document.documentElement.setAttribute('data-theme', t);
+      _currentThemeIdx = MINI_THEMES.indexOf(t);
+      if (_currentThemeIdx === -1) _currentThemeIdx = 0;
+      const cImg = document.getElementById('cover-img');
+      if (cImg && !cImg.getAttribute('data-custom-cover')) {
+        cImg.src = getMiniThemeLogoDataUri(t);
+      }
+    }
+
+    function cycleNextMiniTheme() {
+      _currentThemeIdx = (_currentThemeIdx + 1) % MINI_THEMES.length;
+      const nextTheme = MINI_THEMES[_currentThemeIdx];
+      applyMiniTheme(nextTheme);
+      triggerAction('set_mini_theme', nextTheme);
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.set_mini_theme) {
+        window.pywebview.api.set_mini_theme(nextTheme);
+      }
+    }
+
+    function cycleNextMiniOpacity() {
+      _currentOpacityIdx = (_currentOpacityIdx + 1) % OPACITY_STEPS.length;
+      const nextOp = OPACITY_STEPS[_currentOpacityIdx];
+      applyMiniOpacity(nextOp);
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.set_mini_opacity) {
+        window.pywebview.api.set_mini_opacity(nextOp);
+      }
+    }
+
+    function applyMiniOpacity(opPct) {
+      const op = Math.max(35, Math.min(100, parseInt(opPct, 10) || 88));
+      _currentOpacityIdx = OPACITY_STEPS.indexOf(op);
+      if (_currentOpacityIdx === -1) _currentOpacityIdx = 0;
+      const btnOp = document.getElementById('btn-mini-opacity');
+      if (btnOp) {
+        btnOp.title = `👁️ Saydamlık: %${op} (Tıklayarak Değiştir)`;
+        btnOp.style.opacity = (op / 100);
+      }
+    }
+
+    function formatTime(sec) {
+      if (!sec || isNaN(sec)) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
+    function updateMiniMuteUI(isMuted) {
+      const iconVol = document.getElementById('icon-vol');
+      const iconMute = document.getElementById('icon-vol-mute');
+      const btnMute = document.getElementById('btn-mute');
+      if (iconVol) iconVol.style.display = isMuted ? 'none' : 'inline';
+      if (iconMute) iconMute.style.display = isMuted ? 'inline' : 'none';
+      if (btnMute) btnMute.classList.toggle('muted', isMuted);
+    }
+
+    function toggleMiniDrawer(forceState = null) {
+      const drawer = document.getElementById('mini-playlist-drawer');
+      const btn = document.getElementById('btn-mini-playlist-toggle');
+      const shell = document.getElementById('mini-app-container');
+      if (!drawer) return;
+      const isOpen = forceState !== null ? forceState : (drawer.style.display === 'none');
+      drawer.style.display = isOpen ? 'flex' : 'none';
+      if (shell) shell.classList.toggle('drawer-open', isOpen);
+      if (btn) btn.classList.toggle('active', isOpen);
+
+      const targetH = isOpen ? 300 : 96;
+      const targetW = 380;
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.resize_mini_window) {
+        window.pywebview.api.resize_mini_window(targetW, targetH);
+      }
+      if (isOpen) {
+        filterMiniTracks((document.getElementById('mini-input-search') || {}).value || '');
+      }
+    }
+
+    function filterMiniTracks(query = '') {
+      const q = query.trim().toLowerCase();
+      let filtered = _allMiniTracks;
+      if (q) {
+        filtered = _allMiniTracks.filter(t => (t.name || '').toLowerCase().includes(q) || (t.series || '').toLowerCase().includes(q));
+      }
+      renderMiniTracks(filtered);
+    }
+
+    function renderMiniTracks(tracksToRender) {
+      const container = document.getElementById('mini-playlist-tracks');
+      if (!container) return;
+      container.innerHTML = '';
+      if (!tracksToRender || tracksToRender.length === 0) {
+        container.innerHTML = '<div style="font-size:8.5px; color:var(--text-sub); text-align:center; padding:12px;">Şarkı bulunamadı.</div>';
+        return;
+      }
+      tracksToRender.forEach((t, idx) => {
+        const item = document.createElement('div');
+        const isActive = (t.path && t.path === _activeTrackPath);
+        item.className = `track-row-item ${isActive ? 'active' : ''}`;
+        item.innerHTML = `
+          <div class="tri-info">
+            <div class="tri-title" title="${escapeHtml(t.name)}">${escapeHtml(t.name)}</div>
+            <div class="tri-sub">${escapeHtml(t.series || '')}</div>
+          </div>
+          <span class="tri-dur">${formatTime(t.duration)}</span>
+        `;
+        item.onclick = () => {
+          if (t.path) {
+            triggerAction('play_track_path', t.path);
+          } else {
+            triggerAction('play_track_index', typeof t.index === 'number' ? t.index : idx);
+          }
+        };
+        container.appendChild(item);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function getRevsToken() {
+      if (window.__REVS_TOKEN__) return window.__REVS_TOKEN__;
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        return sp.get('token') || sp.get('session_token') || sp.get('revs_token') || '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function triggerAction(action, arg) {
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.trigger_player_action) {
+        window.pywebview.api.trigger_player_action(action, arg);
+      } else {
+        const tok = getRevsToken();
+        fetch('/api/player_action', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Revs-Token': tok
+          },
+          body: JSON.stringify({ action: action, arg: arg, token: tok })
+        }).catch(() => {});
+      }
+    }
+
+    // ==================== ANA PENCEREDEN GELEN DURUM SENKRONİZASYONU ====================
+    window.syncFromMain = function(state) {
+      if (!state) return;
+
+      const effTheme = (state.mini_theme && state.mini_theme !== 'auto') ? state.mini_theme : (state.theme || 'purple');
+      applyMiniTheme(effTheme);
+
+      if (typeof state.mini_opacity !== 'undefined') {
+        applyMiniOpacity(state.mini_opacity);
+      }
+
+      // Çalma Listesi Seçeneklerini Güncelle
+      if (state.playlists && typeof state.playlists === 'object') {
+        const menu = document.getElementById('custom-pl-menu');
+        const curLabel = document.getElementById('custom-pl-label');
+        const selPl = document.getElementById('mini-select-playlist');
+        const activePl = state.current_playlist || (selPl ? selPl.value : '__all__');
+
+        const customKeys = Array.isArray(state.playlists) ? state.playlists : Object.keys(state.playlists);
+        const baseOpts = [
+          { val: '__all__', text: '🎵 Tüm Müzikler' },
+          { val: '__fav__', text: '❤️ Favorilerim' },
+          { val: '__recs__', text: '✨ Önerilenler' }
+        ];
+
+        let menuHtml = '';
+        baseOpts.forEach(o => {
+          menuHtml += `<div class="glass-pl-opt ${o.val === activePl ? 'selected' : ''}" data-value="${o.val}">${o.text}</div>`;
+        });
+        customKeys.forEach(k => {
+          menuHtml += `<div class="glass-pl-opt ${k === activePl ? 'selected' : ''}" data-value="${escapeHtml(k)}">📋 ${escapeHtml(k)}</div>`;
+        });
+        if (menu) menu.innerHTML = menuHtml;
+
+        const foundOpt = baseOpts.find(o => o.val === activePl);
+        if (curLabel) {
+          curLabel.textContent = foundOpt ? foundOpt.text : `📋 ${activePl}`;
+        }
+        if (selPl) selPl.value = activePl;
+      }
+
+      if (Array.isArray(state.playlist_tracks)) {
+        _allMiniTracks = state.playlist_tracks;
+        const drawer = document.getElementById('mini-playlist-drawer');
+        if (drawer && drawer.style.display !== 'none') {
+          const q = (document.getElementById('mini-input-search') || {}).value || '';
+          filterMiniTracks(q);
+        }
+      }
+
+      if (state.track) {
+        _activeTrackPath = state.track.path || state.track.url || '';
+        document.getElementById('track-title').textContent = state.track.name || 'Bilinmiyor';
+        document.getElementById('track-artist').textContent = state.track.series || state.track.category || 'Revs Media Studio';
+        const cImg = document.getElementById('cover-img');
+        if (cImg) {
+          const miniTheme = document.documentElement.getAttribute('data-theme') || 'purple';
+          const rawThumb = state.track.thumb_url || '';
+          if (rawThumb) {
+            if (cImg.getAttribute('data-custom-cover') !== rawThumb) {
+              cImg.setAttribute('data-custom-cover', rawThumb);
+              cImg.onerror = () => {
+                cImg.removeAttribute('data-custom-cover');
+                cImg.src = getMiniThemeLogoDataUri(document.documentElement.getAttribute('data-theme') || 'purple');
+              };
+              cImg.src = rawThumb;
+            }
+          } else {
+            cImg.removeAttribute('data-custom-cover');
+            cImg.src = getMiniThemeLogoDataUri(miniTheme);
+          }
+        }
+        const btnFav = document.getElementById('btn-fav');
+        if (btnFav) {
+          btnFav.textContent = state.isFav ? '❤️' : '🤍';
+        }
+      }
+
+      const pIcon = document.getElementById('icon-play');
+      const paIcon = document.getElementById('icon-pause');
+      if (pIcon && paIcon) {
+        pIcon.style.display = state.isPlaying ? 'none' : 'inline';
+        paIcon.style.display = state.isPlaying ? 'inline' : 'none';
+      }
+
+      if (state.duration) {
+        const pct = Math.min(100, Math.max(0, (state.currentTime / state.duration) * 100));
+        if (!isDraggingSeek) {
+          document.getElementById('h-seek-fill').style.width = `${pct}%`;
+        }
+        document.getElementById('time-cur').textContent = formatTime(state.currentTime);
+        document.getElementById('time-dur').textContent = formatTime(state.duration);
+      }
+
+      const volRange = document.getElementById('vol-range');
+      if (typeof state.volume === 'number' && volRange && !isDraggingVol) {
+        volRange.value = Math.round(state.volume * 100);
+      }
+      if (typeof state.isMuted === 'boolean') {
+        updateMiniMuteUI(state.isMuted);
+      }
+
+      const btnShuf = document.getElementById('btn-shuffle');
+      if (btnShuf && typeof state.isShuffle === 'boolean') {
+        btnShuf.classList.toggle('active', state.isShuffle);
+      }
+      const btnRep = document.getElementById('btn-repeat');
+      if (btnRep && state.repeatMode) {
+        btnRep.classList.toggle('active', state.repeatMode !== 'off');
+      }
+
+      const btnBg = document.getElementById('btn-mini-bg-mode');
+      if (btnBg && typeof state.isBackgroundMode === 'boolean') {
+        btnBg.classList.toggle('active', state.isBackgroundMode);
+      }
+    };
+
+    // ==================== ETKİLEŞİM VE OLAY DİNLEYİCİLERİ ====================
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('btn-play').onclick = () => triggerAction('play_pause');
+      document.getElementById('btn-prev').onclick = () => triggerAction('prev');
+      document.getElementById('btn-next').onclick = () => triggerAction('next');
+      document.getElementById('btn-shuffle').onclick = () => triggerAction('shuffle');
+      document.getElementById('btn-repeat').onclick = () => triggerAction('repeat');
+      document.getElementById('btn-fav').onclick = () => triggerAction('fav');
+      document.getElementById('btn-mini-theme').onclick = () => cycleNextMiniTheme();
+      document.getElementById('btn-mini-opacity').onclick = () => cycleNextMiniOpacity();
+
+      const btnPlToggle = document.getElementById('btn-mini-playlist-toggle');
+      if (btnPlToggle) btnPlToggle.onclick = () => toggleMiniDrawer();
+      const btnCloseDrawer = document.getElementById('btn-close-drawer');
+      if (btnCloseDrawer) btnCloseDrawer.onclick = () => toggleMiniDrawer(false);
+
+      // Glassy Çalma Listesi Açılır Menüsü
+      const plTrigger = document.getElementById('custom-pl-trigger');
+      const plMenu = document.getElementById('custom-pl-menu');
+      if (plTrigger && plMenu) {
+        plTrigger.onclick = (e) => {
+          e.stopPropagation();
+          plMenu.style.display = plMenu.style.display === 'none' ? 'flex' : 'none';
+        };
+        document.addEventListener('click', (e) => {
+          if (!e.target.closest('.glass-pl-select-wrap')) {
+            plMenu.style.display = 'none';
+          }
+        });
+        plMenu.onclick = (e) => {
+          const opt = e.target.closest('.glass-pl-opt');
+          if (opt) {
+            const val = opt.getAttribute('data-value');
+            plMenu.querySelectorAll('.glass-pl-opt').forEach(o => o.classList.remove('selected'));
+            opt.classList.add('selected');
+            document.getElementById('custom-pl-label').textContent = opt.textContent;
+            plMenu.style.display = 'none';
+            const hiddenSel = document.getElementById('mini-select-playlist');
+            if (hiddenSel) hiddenSel.value = val;
+            triggerAction('switch_playlist', val);
+          }
+        };
+      }
+
+      const inpSearch = document.getElementById('mini-input-search');
+      if (inpSearch) {
+        inpSearch.oninput = (e) => filterMiniTracks(e.target.value);
+      }
+
+      // Yatay İlerleme Çubuğu Sarma
+      const hTrack = document.getElementById('h-seek-track');
+      const seekFromEvent = (ev) => {
+        const rect = hTrack.getBoundingClientRect();
+        const pct = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+        document.getElementById('h-seek-fill').style.width = `${pct * 100}%`;
+        triggerAction('seek_pct', pct);
+      };
+
+      hTrack.addEventListener('mousedown', (e) => {
+        isDraggingSeek = true;
+        seekFromEvent(e);
+        const onMove = (ev) => seekFromEvent(ev);
+        const onUp = () => {
+          isDraggingSeek = false;
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+        };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+      });
+
+      // Ses Kontrolü
+      const volEl = document.getElementById('vol-range');
+      volEl.addEventListener('mousedown', () => { isDraggingVol = true; });
+      volEl.addEventListener('mouseup', () => { isDraggingVol = false; });
+      volEl.oninput = (e) => {
+        isDraggingVol = true;
+        const v = parseFloat(e.target.value) / 100;
+        if (v > 0) updateMiniMuteUI(false);
+        triggerAction('volume', v);
+      };
+      volEl.onchange = () => { isDraggingVol = false; };
+
+      document.getElementById('btn-mute').onclick = () => {
+        const btnMute = document.getElementById('btn-mute');
+        const nextMuted = !(btnMute && btnMute.classList.contains('muted'));
+        updateMiniMuteUI(nextMuted);
+        triggerAction('mute');
+      };
+
+      document.getElementById('btn-close').onclick = () => {
+        if (window.pywebview && window.pywebview.api) {
+          window.pywebview.api.close_mini_window();
+        }
+      };
+
+      const btnMiniBgMode = document.getElementById('btn-mini-bg-mode');
+      if (btnMiniBgMode) {
+        btnMiniBgMode.onclick = () => triggerAction('toggle_bg_mode');
+      }
+
+      document.getElementById('btn-pin').onclick = () => {
+        if (window.pywebview && window.pywebview.api) {
+          window.pywebview.api.toggle_pin_mini().then(res => {
+            const btn = document.getElementById('btn-pin');
+            if (btn && res) btn.classList.toggle('active', res.pinned);
+          });
+        }
+      };
+
+      document.body.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const curPct = parseFloat(volEl.value || '85');
+        const nextPct = Math.max(0, Math.min(100, curPct + (e.deltaY < 0 ? 5 : -5)));
+        volEl.value = nextPct;
+        if (nextPct > 0) updateMiniMuteUI(false);
+        triggerAction('volume', nextPct / 100);
+      }, { passive: false });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') { e.preventDefault(); triggerAction('play_pause'); }
+        else if (e.code === 'KeyM') { e.preventDefault(); document.getElementById('btn-mute').click(); }
+        else if (e.code === 'KeyL') { e.preventDefault(); toggleMiniDrawer(); }
+        else if (e.code === 'KeyT') { e.preventDefault(); cycleNextMiniTheme(); }
+      });
+
+      // Köşe Boyutlandırma
+      document.querySelectorAll('.resizer').forEach(el => {
+        el.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const dir = el.dataset.resize;
+          const startX = e.screenX;
+          const startY = e.screenY;
+          const startW = window.outerWidth || window.innerWidth || 380;
+          const startH = window.outerHeight || window.innerHeight || 96;
+          let lastCall = 0;
+
+          const onMove = (ev) => {
+            const now = performance.now();
+            if (now - lastCall < 18) return;
+            lastCall = now;
+            let nextW = startW;
+            let nextH = startH;
+            if (dir === 'r' || dir === 'br') nextW = Math.max(260, startW + (ev.screenX - startX));
+            if (dir === 'b' || dir === 'br') nextH = Math.max(80, startH + (ev.screenY - startY));
+            if (window.pywebview && window.pywebview.api && window.pywebview.api.resize_mini_window) {
+              window.pywebview.api.resize_mini_window(Math.round(nextW), Math.round(nextH));
+            }
+          };
+
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+          };
+
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+      });
+
+      window.addEventListener('pywebviewready', () => {
+        if (window.pywebview && window.pywebview.api) {
+          if (window.pywebview.api.get_settings) {
+            window.pywebview.api.get_settings().then(cfg => {
+              if (cfg) {
+                if (cfg.session_token || cfg.revs_token) window.__REVS_TOKEN__ = cfg.session_token || cfg.revs_token;
+                const effTheme = (cfg.mini_theme && cfg.mini_theme !== 'auto') ? cfg.mini_theme : (cfg.theme || 'purple');
+                applyMiniTheme(effTheme);
+                if (cfg.mini_opacity) {
+                  applyMiniOpacity(cfg.mini_opacity);
+                }
+              }
+            });
+          }
+          if (window.pywebview.api.get_player_state) {
+            window.pywebview.api.get_player_state().then(st => {
+              if (st) window.syncFromMain(st);
+            });
+          }
+        }
+      });
+
+      // HTTP fallback senkronizasyonu
+      setTimeout(() => {
+        if (!window.pywebview || !window.pywebview.api) {
+          const tok = getRevsToken();
+          if (tok) {
+            fetch(`/api/player_state?token=${encodeURIComponent(tok)}`, {
+              headers: { 'X-Revs-Token': tok }
+            })
+              .then(r => r.ok ? r.json() : null)
+              .then(st => { if (st && window.syncFromMain) window.syncFromMain(st); })
+              .catch(() => {});
+          }
+        }
+      }, 300);
+    });
+  </script>
+</body>
+</html>

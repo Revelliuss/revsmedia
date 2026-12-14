@@ -1,0 +1,1826 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="purple" data-bg-style="aurora">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Revs Media Studio v5.0 Master Edition</title>
+  <link rel="icon" type="image/png" href="app_icon.png">
+  <script>
+    (function(){
+      try {
+        if (!window.__REVS_BOOT__) {
+          var t = localStorage.getItem('revs_theme');
+          if (t) document.documentElement.setAttribute('data-theme', t);
+          var b = localStorage.getItem('revs_bg_style');
+          if (b) document.documentElement.setAttribute('data-bg-style', b);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css">
+  <script src="hls.min.js"></script>
+</head>
+<body>
+
+  <!-- ==================== ANA PENCERE KENARDAN BOYUTLANDIRMA TUTAMAÇLARI (FRAMELESS RESIZE) ==================== -->
+  <div class="win-resize-handle win-resize-r no-drag" data-resize="r" title="Genişlet"></div>
+  <div class="win-resize-handle win-resize-b no-drag" data-resize="b" title="Yükselt"></div>
+  <div class="win-resize-handle win-resize-l no-drag" data-resize="l" title="Genişlet"></div>
+  <div class="win-resize-handle win-resize-t no-drag" data-resize="t" title="Yükselt"></div>
+  <div class="win-resize-handle win-resize-br no-drag" data-resize="br" title="Boyutlandır"></div>
+  <div class="win-resize-handle win-resize-bl no-drag" data-resize="bl" title="Boyutlandır"></div>
+  <div class="win-resize-handle win-resize-tr no-drag" data-resize="tr" title="Boyutlandır"></div>
+  <div class="win-resize-handle win-resize-tl no-drag" data-resize="tl" title="Boyutlandır"></div>
+
+  <!-- ==================== ÖZEL MOR BAŞLIK ÇUBUĞU (FRAMELESS v3.1) ==================== -->
+  <header class="custom-titlebar pywebview-drag-region">
+    <div class="custom-titlebar-left pywebview-drag-region">
+      <img src="app_icon.png" alt="Icon" class="custom-titlebar-icon" onerror="this.src='../app_icon.png'">
+      <span class="custom-titlebar-title">REVS STUDIO <small>v5.0 MASTER EDITION</small></span>
+    </div>
+    <div class="custom-titlebar-center pywebview-drag-region"></div>
+    <div class="window-controls">
+      <button class="win-btn win-btn-min" id="win-btn-min" title="Simge Durumuna Küçült" aria-label="Küçült">
+        <svg width="11" height="11" viewBox="0 0 12 12"><rect y="5" width="12" height="2" fill="currentColor"/></svg>
+      </button>
+      <button class="win-btn win-btn-max" id="win-btn-max" title="Ekranı Kapla / Geri Yükle" aria-label="Ekranı Kapla">
+        <svg id="win-icon-max" width="11" height="11" viewBox="0 0 12 12"><rect x="1" y="1" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.8" rx="1"/></svg>
+      </button>
+      <button class="win-btn win-btn-close" id="win-btn-close" title="Kapat" aria-label="Kapat">
+        <svg width="11" height="11" viewBox="0 0 12 12"><path d="M1.5 1.5L10.5 10.5M10.5 1.5L1.5 10.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Ana Uygulama Düzeni -->
+  <div class="app-layout">
+    
+    <!-- Kenar Çubuğu (Sidebar) -->
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="app_icon.png" alt="Logo" class="brand-logo" onerror="this.src='../app_icon.png'">
+        <div class="brand-text">
+          <h1>REVS STUDIO</h1>
+          <span>MASTER EDITION</span>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <div class="nav-item active" id="nav-item-anasayfa" data-tab="tab-anasayfa" onclick="switchTab('tab-anasayfa')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span>Ana Sayfa</span>
+        </div>
+        <div class="nav-item" data-tab="tab-kanallar" onclick="switchTab('tab-kanallar')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Kanallar & Takip</span>
+          <span class="badge" id="followed-channels-badge" style="display:none;">0</span>
+        </div>
+        <div class="nav-item" data-tab="tab-kutuphane" onclick="switchTab('tab-kutuphane')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span>Kütüphanem & Diziler</span>
+        </div>
+        <div class="nav-item" data-tab="tab-indirici" onclick="switchTab('tab-indirici')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>İndirici & Arama</span>
+        </div>
+        <div class="nav-item" data-tab="tab-kuyruk" onclick="switchTab('tab-kuyruk')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <span>İndirme Kuyruğu</span>
+          <span class="badge" id="queue-badge" style="display:none;">0</span>
+        </div>
+        <div class="nav-item" data-tab="tab-muzik" onclick="switchTab('tab-muzik')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          <span>Müzik Çalar</span>
+        </div>
+        <div class="nav-item" data-tab="tab-sinema" onclick="switchTab('tab-sinema')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg>
+          <span>Video Oynatıcı</span>
+        </div>
+        <div class="nav-item" data-tab="tab-obs" onclick="switchTab('tab-obs')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+          <span>OBS Overlay</span>
+          <span class="badge" style="display:inline-flex; font-size:9.5px; padding:1px 6px;">v5.0</span>
+        </div>
+        
+
+      </nav>
+
+            <div class="sidebar-footer">
+        <button class="btn-sidebar-action" id="btn-open-folder" data-tooltip="Revs Media Kütüphane Klasörünü Aç">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>İndirilenler</span>
+        </button>
+        <button class="btn-sidebar-action" id="btn-mini-mode" data-tooltip="Kayan Mini Müzik Çalar (Pencere Modu)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><rect x="7" y="7" width="10" height="10"/></svg>
+          <span>Mini Çalar</span>
+        </button>
+        <button class="btn-sidebar-action btn-sidebar-gear" id="btn-open-settings" onclick="switchTab('tab-ayarlar')" data-tooltip="Ayarlar & Tercihler" aria-label="Ayarlar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Dinamik Arka Plan Ambiyans & Su Damgası Katmanı (v3.7) -->
+    <div class="ambient-bg-layer" id="ambient-bg-layer">
+      <!-- 4b. Özel Duvar Kağıdı Katmanı -->
+      <div class="ambient-custom-wallpaper" id="ambient-custom-wallpaper"></div>
+      <!-- 1. Siber Aurora Işıltısı Katmanı -->
+      <div class="ambient-aurora-layer"></div>
+      <!-- 4a. Siber Geometri & Izgara Katmanı -->
+      <div class="ambient-grid-layer"></div>
+      <!-- 3. Yarı Saydam Siber Dalga & Hologram Su Damgası (SVG) -->
+      <div class="ambient-hologram-layer">
+        <svg class="hologram-svg" viewBox="0 0 800 500" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <g class="holo-rings" transform="translate(560, 260)">
+            <circle cx="0" cy="0" r="195" stroke="currentColor" stroke-width="1.5" stroke-dasharray="14 8" opacity="0.4"/>
+            <circle cx="0" cy="0" r="160" stroke="currentColor" stroke-width="1" opacity="0.28"/>
+            <circle cx="0" cy="0" r="128" stroke="currentColor" stroke-width="2.2" stroke-dasharray="45 15 12 15" opacity="0.45"/>
+            <circle cx="0" cy="0" r="92" stroke="currentColor" stroke-width="1.2" stroke-dasharray="6 6" opacity="0.35"/>
+            <circle cx="0" cy="0" r="56" stroke="currentColor" stroke-width="1.6" opacity="0.5"/>
+            <circle cx="0" cy="0" r="20" fill="currentColor" opacity="0.25"/>
+            <polygon points="-6,-10 13,0 -6,10" fill="currentColor" opacity="0.7"/>
+          </g>
+          <path d="M 10 385 Q 150 285, 290 375 T 550 345 T 790 325" stroke="currentColor" stroke-width="2" opacity="0.35" fill="none"/>
+          <path d="M 10 410 Q 170 320, 320 395 T 590 365 T 795 355" stroke="currentColor" stroke-width="1.3" stroke-dasharray="8 6" opacity="0.25" fill="none"/>
+          <g class="holo-eq-bars" transform="translate(350, 425)" fill="currentColor" opacity="0.32">
+            <rect x="0" y="-25" width="6" height="25" rx="3"/>
+            <rect x="14" y="-48" width="6" height="48" rx="3"/>
+            <rect x="28" y="-75" width="6" height="75" rx="3"/>
+            <rect x="42" y="-38" width="6" height="38" rx="3"/>
+            <rect x="56" y="-98" width="6" height="98" rx="3"/>
+            <rect x="70" y="-128" width="6" height="128" rx="3"/>
+            <rect x="84" y="-68" width="6" height="68" rx="3"/>
+            <rect x="98" y="-90" width="6" height="90" rx="3"/>
+            <rect x="112" y="-42" width="6" height="42" rx="3"/>
+            <rect x="126" y="-115" width="6" height="115" rx="3"/>
+            <rect x="140" y="-78" width="6" height="78" rx="3"/>
+            <rect x="154" y="-52" width="6" height="52" rx="3"/>
+            <rect x="168" y="-32" width="6" height="32" rx="3"/>
+            <rect x="182" y="-64" width="6" height="64" rx="3"/>
+            <rect x="196" y="-22" width="6" height="22" rx="3"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Ana İçerik Alanı -->
+    <main class="main-content">
+
+      <!-- ==================== EKSİK SERVİS UYARI BANDI (SADECE EKSİK VARSA GÖRÜNÜR - v3.7) ==================== -->
+      <div class="missing-services-banner" id="missing-services-banner" style="display:none;">
+        <div class="msb-left">
+          <div class="msb-icon-box">⚠️</div>
+          <div class="msb-info">
+            <h4>Eksik Sistem Servisleri Tespit Edildi</h4>
+            <p id="missing-services-text">Bazı medya servisleri henüz yüklü değil. Tam performans için Ayarlar &gt; Bileşenler sekmesinden indirebilirsiniz.</p>
+          </div>
+        </div>
+        <div class="msb-actions">
+          <button class="btn btn-primary btn-sm" id="btn-banner-goto-components">⚙️ Ayarlara Git &amp; İndir</button>
+          <button class="btn btn-secondary btn-sm" id="btn-banner-install-now">⚡ Şimdi Otomatik Kur</button>
+          <button class="btn-icon msb-close" id="btn-banner-dismiss" title="Bu oturum için gizle">✕</button>
+        </div>
+      </div>
+
+      <!-- ==================== SEKME 0: ANA SAYFA & SANA ÖZEL AKIŞ ==================== -->
+      <section id="tab-anasayfa" class="tab-pane active">
+        <div class="view-header compact-header home-header-wrap">
+          <div class="home-title-box">
+            <h2>🏠 Ana Sayfa</h2>
+            <div class="home-yt-badge-wrap" id="home-yt-account-badge" title="YouTube Hesabı Bağlantı Durumu">
+              <span class="home-badge-dot"></span>
+              <span class="home-badge-text" id="home-yt-account-text">YouTube Hesabı Kontrol Ediliyor...</span>
+            </div>
+          </div>
+          <div class="home-header-actions">
+            <!-- Görünüm Değiştirici: Kartlar vs Kompakt Liste -->
+            <div class="view-mode-toggle" id="home-view-mode-group">
+              <button class="btn btn-xs btn-outline active" id="btn-home-view-grid" title="Kart (Grid) Görünümü">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                <span>Kart</span>
+              </button>
+              <button class="btn btn-xs btn-outline" id="btn-home-view-list" title="Kompakt Liste Görünümü (Daha Fazla Video)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                <span>Liste</span>
+              </button>
+            </div>
+            <button class="btn btn-outline btn-xs" id="btn-refresh-home-feed">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              <span>Yenile</span>
+            </button>
+            <button class="btn btn-primary btn-xs" id="btn-open-yt-login" title="Uygulama İçinde Doğrudan YouTube / Google Hesabına Giriş Yap">
+              <span>🔑 YouTube Girişi</span>
+            </button>
+            <button class="btn btn-outline btn-xs" id="btn-home-cookie-settings" title="Çerez ve Hesap Durumu Ayarları">
+              <span>⚙️ Hesap</span>
+            </button>
+          </div>
+        </div>
+
+
+
+        <!-- YouTube Akış Alanı -->
+        <div id="home-youtube-content" class="home-youtube-content">
+          <!-- YouTube Hesap Durum & İpucu Kartı -->
+          <div class="home-account-card" id="home-account-card" style="display:none;">
+            <div class="hac-left">
+              <div class="hac-icon" id="home-account-icon">💡</div>
+              <div class="hac-info">
+                <h4 id="home-account-title">Kişiselleştirilmiş Akış Hazır</h4>
+                <p id="home-account-desc">Uygulama içinden giriş yapabilir, tarayıcı oturumunuzu seçebilir veya cookies.txt aktarabilirsiniz.</p>
+              </div>
+            </div>
+            <div class="hac-actions">
+              <button class="btn btn-primary btn-xs" id="btn-hac-login-now">🔑 Giriş Yap</button>
+              <select id="select-home-browser-cookie" class="form-control" style="width:130px; height:28px; line-height:20px; font-size:11.5px; padding:2px 6px;">
+                <option value="auto">🌐 Otomatik</option>
+                <option value="edge">Edge</option>
+                <option value="chrome">Chrome</option>
+                <option value="brave">Brave</option>
+                <option value="firefox">Firefox</option>
+                <option value="cookies_file">Çerez Dosyası</option>
+              </select>
+              <button class="btn btn-secondary btn-xs" id="btn-import-cookie-file">📁 cookies.txt</button>
+              <button class="btn-icon msb-close" id="btn-dismiss-account-card" title="Gizle">✕</button>
+            </div>
+          </div>
+
+          <!-- Akış Kategori Filtre Çipleri -->
+          <div class="home-categories-row" id="home-categories-bar">
+            <button class="home-cat-chip active" data-category="all">🌟 Tümü (Sana Özel)</button>
+            <button class="home-cat-chip" data-category="followed">⭐ Takip Ettiklerim</button>
+            <button class="home-cat-chip" data-category="music">🎵 Müzik &amp; Klipler</button>
+            <button class="home-cat-chip" data-category="gaming">🎮 Oyun &amp; Eğlence</button>
+          </div>
+
+          <!-- Ana Akış Video Konteyneri -->
+          <div class="home-feed-wrap">
+            <div class="home-feed-loading" id="home-feed-loading" style="display:none;">
+              <div class="spinner"></div>
+              <span>Videolar yükleniyor...</span>
+            </div>
+            <div class="home-feed-empty" id="home-feed-empty" style="display:none;">
+              <span>Bu kategoride henüz video bulunamadı. Yenile butonuna tıklayarak tekrar deneyebilirsiniz.</span>
+            </div>
+            <div class="home-feed-container home-feed-grid" id="home-feed-container"></div>
+            <div class="home-load-more-wrap" id="home-load-more-wrap" style="display:none;">
+              <button class="btn btn-outline" id="btn-load-more-home-feed">⬇️ Daha Fazla Video Yükle</button>
+            </div>
+          </div>
+        </div>
+
+
+      </section>
+
+      <!-- ==================== SEKME 1: İNDİRİCİ & YOUTUBE ARAMA ==================== -->
+      <section id="tab-indirici" class="tab-pane">
+        <div class="view-header compact-header">
+          <h2>YouTube Arama &amp; Medya İndirici</h2>
+        </div>
+
+        <div class="card download-card">
+          <div class="url-input-wrapper">
+            <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="input-url" placeholder="YouTube'da video/şarkı ara veya bağlantı yapıştır..." autofocus>
+            <button class="btn btn-primary" id="btn-probe" data-tooltip="Ara veya Bağlantıyı Analiz Et">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <span>Ara</span>
+            </button>
+          </div>
+
+          <div class="download-options-grid">
+            <div class="form-group">
+              <label for="select-format">Format &amp; Kalite</label>
+              <select id="select-format" class="form-control">
+                <optgroup label="Video (MP4)">
+                  <option value="MP4_BEST" selected>🎬 MP4 - En Yüksek Kalite (4K / 2K / 1080p)</option>
+                  <option value="MP4_2160">🎬 MP4 - 2160p 4K Ultra HD</option>
+                  <option value="MP4_1440">🎬 MP4 - 1440p 2K Quad HD</option>
+                  <option value="MP4_1080">🎬 MP4 - 1080p Full HD</option>
+                  <option value="MP4_720">🎬 MP4 - 720p HD</option>
+                  <option value="MP4_480">🎬 MP4 - 480p SD</option>
+                </optgroup>
+                <optgroup label="Ses (Müzik)">
+                  <option value="MP3_320">🎵 MP3 - 320 kbps</option>
+                  <option value="MP3_192">🎵 MP3 - 192 kbps</option>
+                  <option value="FLAC">🎧 FLAC - Kayıpsız</option>
+                  <option value="WAV">🎧 WAV - Ham Ses</option>
+                </optgroup>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="select-tag">Kategori</label>
+              <select id="select-tag" class="form-control">
+                <option value="Dizi_Seri">📺 Dizi / Seri</option>
+                <option value="Müzik">🎵 Müzik</option>
+                <option value="İzlemelik" selected>🎬 İzlemelik</option>
+                <option value="Etiketsiz">📁 Genel</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="input-series">Klasör / Seri Adı (İsteğe Bağlı)</label>
+              <input type="text" id="input-series" class="form-control" placeholder="Örn: Favoriler, Sezon 1...">
+            </div>
+          </div>
+        </div>
+
+        <!-- Takip Edilen Kanallar Hızlı Erişim Çubuğu -->
+        <div class="followed-quick-bar-card" id="home-followed-channels-card" style="display:none; margin-top:14px;">
+          <div class="fqb-header">
+            <span class="fqb-title">⭐ Takip Edilen Kanallar</span>
+            <button class="btn btn-outline btn-xs" onclick="switchTab('tab-kanallar')">Tüm Kanallar ➔</button>
+          </div>
+          <div class="followed-pills-row" id="home-followed-channels-bar"></div>
+        </div>
+
+        <!-- Video Önizleme Kartı (Kapak & İçerik) -->
+        <div class="card video-preview-card" id="video-preview-box" style="display:none; margin-top:16px;">
+          <div class="preview-layout">
+            <img id="preview-thumb" src="" alt="Thumbnail" class="preview-thumb-img">
+            <div class="preview-details">
+              <span class="preview-badge" id="preview-badge">YOUTUBE</span>
+              <h3 id="preview-title" class="preview-title">Video Başlığı</h3>
+              <div class="preview-meta">
+                <span id="preview-channel" class="clickable-channel-meta" title="Kanal videolarını görüntüle">Kanal Adı</span>
+                <span id="preview-duration">0:00</span>
+                <button class="btn btn-outline btn-xs" id="btn-preview-follow-channel" style="display:none;">➕ Takip Et</button>
+              </div>
+
+              <!-- DiziSol Özel Dil & Altyazı Seçici (Yalnızca DiziSol içeriklerinde görünür) -->
+              <div class="dizisol-options-panel" id="dizisol-preview-options" style="display:none; margin: 10px 0; padding: 10px 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;">
+                <div style="font-size: 11.5px; font-weight: 700; color: var(--accent); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+                  <span>🎙️ Dil &amp; Altyazı Seçenekleri</span>
+                </div>
+                <div class="dizisol-audio-pills" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+                  <label class="pill-radio-label" id="lbl-dizisol-audio-sub" style="font-size: 11.5px; cursor: pointer; display: flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 6px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);">
+                    <input type="radio" name="dizisol-audio-choice" value="sub" id="radio-dizisol-sub" checked>
+                    <span>📝 Türkçe Altyazılı (Orijinal Ses)</span>
+                  </label>
+                  <label class="pill-radio-label" id="lbl-dizisol-audio-dub" style="font-size: 11.5px; cursor: pointer; display: flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 6px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);">
+                    <input type="radio" name="dizisol-audio-choice" value="dub" id="radio-dizisol-dub">
+                    <span>🎙️ Türkçe Dublaj</span>
+                  </label>
+                </div>
+                <div id="dizisol-sub-mode-wrap" style="display: flex; gap: 8px; font-size: 11px; color: var(--text-muted); align-items: center; margin-bottom: 8px;">
+                  <span style="font-weight: 600;">Altyazı:</span>
+                  <label style="cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                    <input type="radio" name="dizisol-sub-mode" value="embed_and_file" checked>
+                    <span>📦 Videoya Gömülü (Soft-Sub) + .srt Dosyası</span>
+                  </label>
+                  <label style="cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                    <input type="radio" name="dizisol-sub-mode" value="file_only">
+                    <span>📄 Sadece Harici .srt Dosyası</span>
+                  </label>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <span style="font-size: 11px; font-weight: 600; color: var(--text-muted);">🎬 Kalite:</span>
+                  <select id="select-dizisol-preview-quality" class="form-control" style="width: auto; min-width: 220px; height: 28px; line-height: 20px; font-size: 11.5px; padding: 2px 8px;">
+                    <option value="MP4_BEST">En Yüksek Kalite (4K / 1080p)</option>
+                    <option value="MP4_2160">2160p 4K Ultra HD</option>
+                    <option value="MP4_1440">1440p 2K Quad HD</option>
+                    <option value="MP4_1080">1080p Full HD</option>
+                    <option value="MP4_720">720p HD</option>
+                    <option value="MP4_480">480p SD</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="preview-action-row">
+                <button class="btn btn-primary" id="btn-preview-watch-now">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  <span>İzle</span>
+                </button>
+                <button class="btn btn-secondary" id="btn-preview-listen-now">
+                  <span>🎧 Dinle</span>
+                </button>
+                <button class="btn btn-success" id="btn-preview-download-now">
+                  <span>⚡ İndir</span>
+                </button>
+                <button class="btn btn-secondary" id="btn-preview-add-queue">
+                  <span>➕ Kuyruk</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Arama Sonuçları Listesi (Kart & Liste Görünümü) -->
+        <div class="search-results-section" id="search-results-box" style="display:none; margin-top:18px;">
+          <div class="video-listing-toolbar">
+            <div class="vlt-left">
+              <h3 class="section-subtitle" id="search-results-title" style="margin:0;">Arama Sonuçları</h3>
+              <span class="vlt-count-badge" id="search-results-count-badge">0 Video</span>
+            </div>
+            <div class="vlt-right">
+              <div class="view-mode-toggle-group" role="group" aria-label="Görünüm">
+                <button class="view-mode-btn active" id="btn-search-view-grid" data-view-mode="grid" onclick="window.setVideoListViewMode('grid')">
+                  <span>⊞ Kart</span>
+                </button>
+                <button class="view-mode-btn" id="btn-search-view-list" data-view-mode="list" onclick="window.setVideoListViewMode('list')">
+                  <span>☰ Liste</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="search-results-grid" id="search-results-container"></div>
+          <div class="load-more-results-wrap" id="search-load-more-wrap" style="display:none;">
+            <button class="btn btn-outline btn-load-more" id="btn-load-more-search-results" onclick="window.loadMoreSearchResults()">
+              <span>➕ Daha Fazla Yükle</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SEKME 1.5: YOUTUBE KANALLAR & TAKİP MERKEZİ (2 EKRANLI MİMARİ) ==================== -->
+      <section id="tab-kanallar" class="tab-pane">
+        <div class="view-header compact-header">
+          <div class="header-split">
+            <h2>📺 Kanallar &amp; Takip</h2>
+            <!-- Geriye Dönük Uyumluluk için Gizli Navigasyon Butonları -->
+            <div class="channels-screen-tabs-bar" style="display:none !important;">
+              <button class="ch-screen-tab-btn active" id="ch-tab-btn-discover" onclick="window.switchChannelsScreen('discover')"><span>🔍 Kanal Keşfet</span></button>
+              <button class="ch-screen-tab-btn" id="ch-tab-btn-followed" onclick="window.switchChannelsScreen('followed')"><span>⭐ Takip Edilenler</span></button>
+              <button id="btn-goto-followed-screen" onclick="window.switchChannelsScreen('followed')"></button>
+              <button id="btn-discover-open-followed-hub" onclick="window.switchChannelsScreen('followed')"></button>
+              <button id="btn-back-to-channel-discover" onclick="window.switchChannelsScreen('discover')"></button>
+              <span id="followed-screen-btn-count">0</span>
+              <span id="cssp-subtext"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Üst Kanal Arama Motoru (Kullanıcı İsteği: Üstte arama motoru) -->
+        <div id="channels-screen-discover" class="card channel-search-card" style="margin-bottom: 14px;">
+          <div class="url-input-wrapper" style="margin-bottom: 12px;">
+            <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+            <input type="text" id="input-channel-search" placeholder="YouTube kanalı ara (örn: Barış Özcan, Netd Müzik, @kanal)...">
+            <button class="btn btn-primary" id="btn-channel-search">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <span>Kanal Ara</span>
+            </button>
+          </div>
+
+          <div class="channel-quick-discover-row">
+            <span class="cqd-label">Önerilen:</span>
+            <button class="rec-seed-chip" onclick="window.quickSearchChannel('Barış Özcan')">Barış Özcan</button>
+            <button class="rec-seed-chip" onclick="window.quickSearchChannel('netd müzik')">Netd Müzik</button>
+            <button class="rec-seed-chip" onclick="window.quickSearchChannel('Evrim Ağacı')">Evrim Ağacı</button>
+            <button class="rec-seed-chip" onclick="window.quickSearchChannel('National Geographic Türkiye')">NatGeo TR</button>
+            <button class="rec-seed-chip" onclick="window.quickSearchChannel('Fifa')">Spor</button>
+            <button class="rec-seed-chip" onclick="window.quickSearchChannel('Lofi Girl')">Lofi Girl</button>
+          </div>
+        </div>
+
+        <!-- ==================== BİRLEŞİK KANALLAR STÜDYOSU (SOL: KANALLARIM, SAĞ: ARAMA / İÇERİKLER) ==================== -->
+        <div id="channels-screen-followed" class="channels-subscreen active">
+          <div class="channel-studio-layout">
+            <!-- Sol Panel: Sabit Takip Edilen Kanallar -->
+            <aside class="card channel-studio-sidebar">
+              <div class="css-header">
+                <h4>⭐ Kanallarım</h4>
+                <span class="ch-tab-pill-count" id="followed-channels-count-label">0</span>
+              </div>
+              <div class="followed-sidebar-list" id="followed-channels-strip">
+                <div class="empty-followed-hint">Henüz takip edilen kanal yok.</div>
+              </div>
+            </aside>
+
+            <!-- Sağ Panel: Arama Sonuçları VEYA Kanal İçerikleri Görüntüleyici -->
+            <div class="channel-studio-stage">
+              <!-- Kanal Arama Sonuçları (Kanal aratıldığında sağ tarafa kanal kartları/isimleri gelir) -->
+              <div class="channel-search-results-section" id="channel-search-results-box" style="display:none; margin-bottom: 14px;">
+                <div class="fqb-header" style="margin-bottom: 10px; display:flex; justify-content:space-between; align-items:center;">
+                  <h3 class="section-subtitle" id="channel-search-results-title" style="margin:0;">Bulunan Kanallar</h3>
+                  <button class="btn btn-outline btn-xs" id="btn-close-channel-search">✕ Temizle</button>
+                </div>
+                <div class="channel-results-grid" id="channel-search-results-grid"></div>
+              </div>
+              <!-- Kanal İçerikleri Görüntüleyici -->
+              <div class="channel-content-viewer" id="channel-content-viewer">
+                <!-- Kompakt Tek Satır Kanal Başlık & Araç Çubuğu -->
+                <div class="card channel-studio-hero">
+                  <div class="csh-compact-bar">
+                    <div class="csh-identity">
+                      <div class="csh-avatar-wrap">
+                        <img id="active-channel-avatar" src="app_icon.png" alt="Channel Avatar" class="channel-banner-avatar" onerror="this.src='app_icon.png'">
+                        <span class="csh-live-dot"></span>
+                      </div>
+                      <div class="csh-meta">
+                        <div class="csh-title-line">
+                          <h3 id="active-channel-name">Kanal Seçin</h3>
+                          <span class="preview-badge" id="active-channel-subs">KANAL</span>
+                          <span class="vlt-count-badge" id="active-channel-video-count-badge" style="display:none;">0 Video</span>
+                        </div>
+                        <p id="active-channel-desc" class="channel-banner-desc" style="display:none;"></p>
+                      </div>
+                    </div>
+
+                    <div class="csh-controls-right">
+                      <input type="text" id="input-channel-video-filter" class="lib-search-input" placeholder="🔍 Videolarda ara...">
+                      <select id="select-channel-video-sort" class="lib-sort-select" title="Sırala">
+                        <option value="default">🕒 En Yeni</option>
+                        <option value="views">🔥 Popüler</option>
+                        <option value="duration">⏱️ Süre</option>
+                        <option value="title">🔤 A-Z</option>
+                      </select>
+                      <div class="view-mode-toggle-group" role="group" aria-label="Görünüm">
+                        <button class="view-mode-btn active" id="btn-channel-view-grid" data-view-mode="grid" onclick="window.setVideoListViewMode('grid')" title="Kart Görünümü">
+                          <span>⊞ Kart</span>
+                        </button>
+                        <button class="view-mode-btn" id="btn-channel-view-list" data-view-mode="list" onclick="window.setVideoListViewMode('list')" title="Liste Görünümü">
+                          <span>☰ Liste</span>
+                        </button>
+                      </div>
+                      <button class="btn btn-secondary btn-sm" id="btn-active-channel-play-all" title="Tümünü Sırayla İzle">▶ Tümünü İzle</button>
+                      <button class="btn btn-secondary btn-sm" id="btn-active-channel-listen-all" style="display:none;">🎧</button>
+                      <button class="btn btn-outline btn-sm" id="btn-active-channel-refresh" title="Yenile">🔄</button>
+                      <button class="btn btn-primary btn-sm" id="btn-active-channel-follow">⭐ Takipte</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Kanal Videoları Alanı -->
+                <div class="search-results-grid" id="channel-videos-grid">
+                  <div class="empty-state" style="grid-column: 1 / -1;">
+                    <p>📺 Görüntülemek için sol listeden bir kanal seçin.</p>
+                  </div>
+                </div>
+
+                <!-- Daha Fazla Video Yükle -->
+                <div class="load-more-results-wrap" id="channel-load-more-wrap" style="display:none;">
+                  <button class="btn btn-outline btn-load-more" id="btn-load-more-channel-videos">
+                    <span>➕ Daha Fazla Video Yükle</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SEKME 2: KUYRUK ==================== -->
+      <section id="tab-kuyruk" class="tab-pane">
+        <div class="view-header compact-header">
+          <div class="header-split">
+            <h2>İndirme Kuyruğu</h2>
+            <div class="header-actions">
+              <button class="btn btn-success" id="btn-toggle-queue">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span id="queue-status-text">Kuyruğu Başlat</span>
+              </button>
+              <button class="btn btn-outline" id="btn-clear-completed">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                <span>Temizle</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="queue-container" id="queue-list"></div>
+      </section>
+
+      <!-- ==================== SEKME 3: KÜTÜPHANEM & DİZİLER ==================== -->
+      <section id="tab-kutuphane" class="tab-pane">
+        <div id="library-main-view">
+          <div class="view-header compact-header">
+            <div class="header-split">
+              <h2>Medya Kütüphanem</h2>
+              <div class="header-actions">
+                <button class="btn btn-primary btn-sm" id="btn-new-series-dialog">
+                  <span>➕ Yeni Klasör</span>
+                </button>
+                <button class="btn btn-outline btn-sm" id="btn-refresh-lib">
+                  <span>🔄 Yenile</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="lib-toolbar-row">
+            <div class="library-filter-bar" style="margin-bottom:0;">
+              <button class="filter-pill active" data-filter="all">Tümü (<span id="count-all">0</span>)</button>
+              <button class="filter-pill" data-filter="series">📺 Diziler (<span id="count-series">0</span>)</button>
+              <button class="filter-pill" data-filter="video">🎬 Videolar (<span id="count-video">0</span>)</button>
+              <button class="filter-pill" data-filter="screenshots">📸 Kareler (<span id="count-screenshots">0</span>)</button>
+              <button class="filter-pill" data-filter="fav">❤️ Favoriler (<span id="count-fav">0</span>)</button>
+            </div>
+            <div class="lib-search-sort-group">
+              <input type="text" id="input-lib-search" class="lib-search-input" placeholder="🔍 Kütüphanede ara...">
+              <select id="select-lib-sort" class="lib-sort-select" title="Sıralama Ölçütü">
+                <option value="name">⇅ A-Z</option>
+                <option value="date">🕒 En Yeni</option>
+                <option value="size">📦 Boyut</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="library-grid" id="library-container"></div>
+        </div>
+
+        <!-- Seri / Dizi İçeriği (Drilldown) Görünümü -->
+        <div id="series-drilldown-view" style="display:none;">
+          <div class="view-header compact-header">
+            <div class="header-split">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <button class="btn btn-outline btn-sm" id="btn-back-to-library">⬅️ Geri</button>
+                <div>
+                  <h2 id="series-drilldown-title" style="margin:0;">📁 Dizi Adı</h2>
+                  <p id="series-drilldown-meta" style="margin:0; font-size:12px;">0 Bölüm</p>
+                </div>
+              </div>
+              <div class="header-actions">
+                <button class="btn btn-success btn-sm" id="btn-play-series-all">▶ Tümünü Oynat</button>
+                <button class="btn btn-outline btn-sm" id="btn-delete-current-series" style="color:var(--danger); border-color:var(--danger);">🗑️ Sil</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="episodes-list-container" id="series-episodes-container"></div>
+        </div>
+      </section>
+
+      <!-- ==================== SEKME 4: AYRIK MÜZİK ÇALAR (ALT SEKMELİ MİMARİ) ==================== -->
+      <section id="tab-muzik" class="tab-pane">
+        <div class="music-hub-layout">
+          <!-- Sol: Çalma Listeleri -->
+          <div class="music-hub-sidebar">
+            <h3>Çalma Listelerim</h3>
+            <div class="new-pl-input-row">
+              <input type="text" id="input-new-pl-name" placeholder="Yeni liste adı...">
+              <button class="btn btn-primary btn-sm" id="btn-create-pl" title="Oluştur">➕</button>
+            </div>
+            <div class="playlists-list-scroll" id="music-playlists-list">
+              <div class="pl-sidebar-item active" data-pl="__all__">🎵 Tüm Müzikler</div>
+              <div class="pl-sidebar-item" data-pl="__fav__">❤️ Favorilerim</div>
+            </div>
+          </div>
+
+          <!-- Sağ: Müzik Çalar Merkezi -->
+          <div class="music-hub-main">
+            <!-- Kompakt Şimdi Çalan Banner -->
+            <div class="card music-playing-banner">
+              <img id="music-banner-thumb" src="app_icon.png" alt="Cover" class="banner-cover-img">
+              <div class="banner-details">
+                <span class="banner-tag" id="music-banner-tag">MÜZİK ÇALAR</span>
+                <h2 id="music-banner-title" class="banner-title">Henüz müzik seçilmedi</h2>
+                <p id="music-banner-artist" class="banner-artist">Revs Media Studio</p>
+              </div>
+              <div class="banner-controls">
+                <button class="btn-play-pause btn-lg" id="btn-music-banner-play" title="Oynat / Duraklat">
+                  <svg id="music-banner-play-icon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  <svg id="music-banner-pause-icon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                </button>
+                <button class="btn btn-outline btn-sm" id="btn-music-bg-mode" title="Arka Plan / Oyun Müzik Modu (Sohbet ve oyun seslerini bastırmayan hafif ses: %18)">
+                  🎧 Arka Plan Modu
+                </button>
+                <button class="btn btn-outline btn-sm" id="btn-open-mini-from-music">
+                  🗗 Mini Çalar
+                </button>
+                <button class="btn btn-success btn-sm" id="btn-download-current-music-stream" style="display:none;">
+                  📥 İndir
+                </button>
+              </div>
+            </div>
+
+            <!-- Müzik Bölümü İçi Alt Sekme (Sub-Tab) Geçiş Çubuğu -->
+            <div class="music-subtabs-bar">
+              <button class="music-subtab-btn active" id="btn-music-subtab-library" onclick="window.switchMusicSubTab('library')">
+                <span>🎵 Müzik Kütüphanem</span>
+              </button>
+              <button class="music-subtab-btn" id="btn-music-subtab-recs" onclick="window.switchMusicSubTab('recs')">
+                <span>✨ Sana Özel Öneriler</span>
+                <span class="music-subtab-badge" id="music-rec-tab-badge">Keşfet</span>
+              </button>
+              <button class="music-subtab-btn" id="btn-music-subtab-ytmusic" onclick="window.switchMusicSubTab('ytmusic')">
+                <span>🔴 YouTube Müzik</span>
+                <span class="music-subtab-badge" id="music-ytm-tab-badge" style="background:#ef4444; color:#fff;">Canlı</span>
+              </button>
+            </div>
+
+            <!-- ALT SEKME 1: KÜTÜPHANEM & ÇALMA LİSTELERİ (Dikey Kolon Düzeni) -->
+            <div id="music-subview-library" class="music-subview-pane active">
+              <div class="music-tracks-header">
+                <h3 id="current-playlist-header-title">🎵 Tüm Müzikler</h3>
+                <div class="tracks-quick-actions">
+                  <input type="text" id="input-music-search" class="lib-search-input" placeholder="🔍 Müziklerde ara...">
+                  <button class="btn btn-secondary btn-sm" id="btn-play-all-music">▶ Tümünü Çal</button>
+                  <button class="btn btn-secondary btn-sm" id="btn-shuffle-all-music">🔀 Karıştır</button>
+                </div>
+              </div>
+
+              <div class="tracks-list-container" id="music-tracks-list"></div>
+            </div>
+
+            <!-- ALT SEKME 2: ✨ DİNLEDİĞİN MÜZİĞE GÖRE ÖNERİLENLER -->
+            <div id="music-subview-recs" class="music-subview-pane" style="display:none;">
+              <div class="card music-recommendations-card" id="music-recommendations-panel">
+                <div class="music-rec-header">
+                  <div class="music-rec-title-wrap">
+                    <h4>✨ Önerilen Şarkılar <span class="rec-seed-badge" id="music-rec-seed-label">Akıllı Keşif</span></h4>
+                  </div>
+                  <div class="music-rec-actions">
+                    <button class="btn btn-outline btn-xs active" id="btn-toggle-autoplay-recs">
+                      📻 Otomatik Radyo: Açık
+                    </button>
+                    <button class="btn btn-secondary btn-xs" id="btn-play-all-recs">
+                      ▶ Tümünü Çal
+                    </button>
+                    <button class="btn btn-outline btn-xs" id="btn-refresh-music-recs">
+                      🔄 Yenile
+                    </button>
+                  </div>
+                </div>
+
+                <div class="music-rec-seeds-row">
+                  <div class="music-rec-chips" id="music-rec-seeds-bar"></div>
+                  <div class="music-rec-custom-box">
+                    <input type="text" id="input-music-rec-custom" class="lib-search-input" placeholder="🎸 Sanatçı veya tarz ara..." style="width:200px; height:30px; font-size:12px;">
+                    <button class="btn btn-primary btn-xs" id="btn-music-rec-custom-go">Keşfet</button>
+                  </div>
+                </div>
+
+                <div class="music-rec-grid music-rec-full-tab-grid" id="music-recommendations-container">
+                  <div class="empty-rec-hint">🎵 Bir şarkı çaldığınızda veya yukarıdan bir tarz seçtiğinizde öneriler burada listelenir.</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ALT SEKME 3: 🔴 YOUTUBE MÜZİK (UYGULAMA İÇİ YEREL KEŞİF & ÇALMA LİSTELERİ) -->
+            <div id="music-subview-ytmusic" class="music-subview-pane" style="display:none;">
+              <div class="ytmusic-native-section">
+                <!-- Üst Arama & Çalma Listesi Çubuğu -->
+                <div class="card ytmusic-hero-card" style="margin-bottom: 14px;">
+                  <div class="ytmusic-search-row">
+                    <div class="url-input-wrapper" style="flex:1;">
+                      <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                      <input type="text" id="input-ytmusic-search" placeholder="YouTube Müzik'te ara (şarkı adı, sanatçı, albüm veya oynatma listesi linki)...">
+                      <button class="btn btn-primary btn-sm" id="btn-ytmusic-search">
+                        <span>🔍 Müzik Ara</span>
+                      </button>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" id="btn-ytmusic-paste-link" title="Panodan YouTube Playlist / Müzik Linki Yapıştır">
+                      <span>📋 Link Yapıştır</span>
+                    </button>
+                  </div>
+
+                  <!-- Popüler Çalma Listeleri & Tür Çipleri -->
+                  <div class="ytmusic-chips-scroll" id="ytmusic-category-chips">
+                    <button class="ytmusic-cat-chip active" data-cat="trends">🔥 Trendler &amp; Zirve</button>
+                    <button class="ytmusic-cat-chip" data-cat="pop">🇹🇷 Türkçe Pop Hit</button>
+                    <button class="ytmusic-cat-chip" data-cat="rap">🎧 Türkçe Rap &amp; Trap</button>
+                    <button class="ytmusic-cat-chip" data-cat="acoustic">☕ Akustik &amp; Sakin</button>
+                    <button class="ytmusic-cat-chip" data-cat="rock">🎸 Rock &amp; Alternatif</button>
+                    <button class="ytmusic-cat-chip" data-cat="lofi">🌙 Lo-Fi &amp; Chill</button>
+                    <button class="ytmusic-cat-chip" data-cat="global">🌍 Global Top Hits</button>
+                    <button class="ytmusic-cat-chip" data-cat="edm">⚡ Elektronik &amp; Dans</button>
+                  </div>
+                </div>
+
+                <!-- Şarkı Listesi Başlık & Kontrol Çubuğu -->
+                <div class="video-listing-toolbar" style="margin-bottom: 12px;">
+                  <div class="vlt-left">
+                    <h3 class="section-subtitle" id="ytmusic-feed-title" style="margin:0;">🔴 YouTube Müzik: Trend Hit Şarkılar</h3>
+                    <span class="vlt-count-badge" id="ytmusic-feed-count-badge">0 Parça</span>
+                  </div>
+                  <div class="vlt-right" style="display:flex; gap:8px;">
+                    <button class="btn btn-primary btn-xs" id="btn-ytmusic-play-all" title="Tüm Şarkıları Sırayla Çal">
+                      <span>▶ Tümünü Dinle</span>
+                    </button>
+                    <button class="btn btn-outline btn-xs" id="btn-ytmusic-refresh" title="Listeyi Yenile">
+                      <span>🔄 Yenile</span>
+                    </button>
+                    <button class="btn btn-outline btn-xs" id="btn-ytm-open-browser" title="Tarayıcıda Aç">
+                      <span>🌐 Web</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Yerel YouTube Müzik Kart / Liste Izgarası -->
+                <div class="ytmusic-tracks-grid" id="ytmusic-tracks-container">
+                  <div class="empty-state" style="grid-column: 1 / -1; padding: 30px; text-align: center;">
+                    <p>⏳ YouTube Müzik parçaları yükleniyor...</p>
+                  </div>
+                </div>
+
+                <!-- Geriye dönük test uyumluluğu için gizli öğeler -->
+                <div id="ytmusic-frame" style="display:none !important;"></div>
+                <div id="btn-ytm-home" style="display:none !important;"></div>
+                <div id="btn-ytm-explore" style="display:none !important;"></div>
+                <div id="btn-ytm-refresh" style="display:none !important;"></div>
+                <div id="btn-ytm-open-window" style="display:none !important;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SEKME 5: SİNEMA / VİDEO OYNATICI (GENİŞLETİLMİŞ v4.0 HD STREAM) ==================== -->
+      <section id="tab-sinema" class="tab-pane">
+        <div class="cinema-top-bar">
+          <div class="cinema-title-box">
+            <span class="cinema-badge" id="cinema-mode-badge">VİDEO OYNATICI</span>
+            <h3 id="cinema-video-title">Henüz video seçilmedi</h3>
+          </div>
+          <div class="cinema-actions">
+            <button class="btn btn-success btn-sm" id="btn-download-current-stream" data-tooltip="Şu An Canlı İzlediğiniz Videoyu Bilgisayara İndir" style="display:none;">
+              <span>📥 Bu Videoyu İndir</span>
+            </button>
+            <button class="btn btn-outline btn-sm" id="btn-toggle-dual-video" data-tooltip="Ayrılabilir Oynatıcı Açıkken Ana Pencerede de Eşzamanlı Oynat / Gizle" style="display:none;">
+              <span>📺 Ana Pencerede de Oynat: Kapalı</span>
+            </button>
+            <button class="btn btn-secondary btn-sm" id="btn-stream-url-dialog" data-tooltip="YouTube Linki veya Video Adı Yazarak İndirmeden Hemen İzle">
+              <span>🌐 Linkten / YouTube'dan İzle</span>
+            </button>
+            <button class="btn btn-primary btn-sm" id="btn-open-in-vlc" data-tooltip="VLC Oynatıcısında Başlat">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <span>🚀 VLC</span>
+            </button>
+            <button class="btn btn-outline btn-sm" id="btn-repair-current-video" data-tooltip="İndirilmiş Videodaki Zaman Damgası ve Ses Kodeği Sorunlarını FFmpeg ile Kayıpsız Onar" style="display:none;">
+              <span>🔧 Videoyu Onar</span>
+            </button>
+            <button class="btn btn-outline btn-sm" id="btn-open-external-video" data-tooltip="Bilgisayardan Dosya Seç">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              <span>Dosya Aç</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="cinema-stage expanded-cinema" id="cinema-stage">
+          <video id="cinema-video-player" crossorigin="anonymous" playsinline preload="auto">
+            Tarayıcınız video oynatmayı desteklemiyor.
+          </video>
+          <div class="cinema-overlay-idle" id="cinema-idle-overlay">
+            <div class="idle-content">
+              <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <p>Oynatmak için Kütüphaneden bir video seçin veya dosya açın.</p>
+            </div>
+          </div>
+
+          <!-- Canlı Akış Hızlı Yükleme Sahnesi (İndirmeden İzle Tıklandığı Anda Görünür) -->
+          <div class="cinema-overlay-loading" id="cinema-loading-overlay" style="display:none;">
+            <div class="cinema-loading-card">
+              <div class="clc-thumb-wrap">
+                <img id="cinema-loading-thumb" src="app_icon.png" alt="Thumb" class="clc-thumb" onerror="this.src='app_icon.png'">
+                <div class="clc-spinner-ring"></div>
+              </div>
+              <span class="clc-badge">⚡ YÜKSEK KALİTELİ CANLI AKIŞ BAĞLANIYOR</span>
+              <h4 id="cinema-loading-title">Video Hazırlanıyor...</h4>
+              <p id="cinema-loading-sub">1080p Full HD görüntü ve stüdyo ses akışı senkronize ediliyor...</p>
+            </div>
+          </div>
+
+          <div class="cinema-overlay-popout" id="cinema-popout-overlay" style="display:none;">
+            <div class="popout-active-card">
+              <span class="popout-active-badge">🗗 AYRILABİLİR VİDEO OYNATICI AKTİF</span>
+              <h3>Video Küçük Oynatıcıya Taşındı</h3>
+              <p>İsterseniz videoyu ana pencerede de eşzamanlı ve <strong>%100 senkronize</strong> şekilde oynatmaya devam edebilirsiniz.</p>
+              <div class="popout-active-btns">
+                <button class="btn btn-primary" id="btn-enable-dual-video">
+                  📺 Ana Pencerede de Eşzamanlı Oynat
+                </button>
+                <button class="btn btn-outline" id="btn-return-from-popout">
+                  🗖 Ayrılabilir Oynatıcıyı Kapat &amp; Buraya Al
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- YouTube Tarzı Merkez Oynat/Durdur Göstergesi (v3.7) -->
+          <div class="cinema-center-indicator" id="cinema-center-indicator">
+            <div class="indicator-icon-wrap" id="indicator-icon-wrap"></div>
+          </div>
+
+          <!-- YOUTUBE TARZI MODERN AKILLI KONTROL BARI (v4.0 MATURE) -->
+          <div class="cinema-overlay-controls yt-cinema-bar" id="cinema-overlay-controls">
+            <!-- Üst Satır: Tam Genişlikli YouTube Video İlerleme Çubuğu (Timeline) -->
+            <div class="yt-cinema-timeline-wrap">
+              <input type="range" class="yt-cinema-seek" id="cinema-seek-slider" min="0" max="100" step="0.1" value="0">
+            </div>
+
+            <!-- Alt Satır: Sol Oynatma Kontrolleri & Sağ Özel Stüdyo Seçenekleri -->
+            <div class="yt-cinema-bottom-row">
+              <!-- Sol Grup: Oynat/Duraklat, Önceki/Sonraki, +/-10sn, Ses ve Süre -->
+              <div class="cinema-overlay-left yt-cinema-left">
+                <button class="yt-ctrl-icon-btn" id="cinema-btn-prev" data-tooltip="Önceki Medya">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><rect x="4" y="4" width="2.5" height="16"/></svg>
+                </button>
+                <button class="yt-ctrl-icon-btn yt-ctrl-play-main" id="cinema-btn-play" data-tooltip="Oynat / Duraklat (Space)">
+                  <svg id="cinema-play-icon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  <svg id="cinema-pause-icon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                </button>
+                <button class="yt-ctrl-icon-btn" id="cinema-btn-next" data-tooltip="Sonraki Medya">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><rect x="17.5" y="4" width="2.5" height="16"/></svg>
+                </button>
+                <button class="yt-ctrl-icon-btn" id="cinema-btn-rew10" data-tooltip="10 Saniye Geri Sar">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg>
+                </button>
+                <button class="yt-ctrl-icon-btn" id="cinema-btn-fwd10" data-tooltip="10 Saniye İleri Sar">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 17l5-5-5-5M6 17l5-5-5-5"/></svg>
+                </button>
+
+                <div class="yt-cinema-vol-group">
+                  <button class="yt-ctrl-icon-btn" id="cinema-btn-mute" data-tooltip="Sesi Kapat / Aç (M)">
+                    <svg id="cinema-vol-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                  </button>
+                  <input type="range" class="yt-cinema-vol-slider" id="cinema-vol-slider" min="0" max="100" value="85">
+                </div>
+
+                <span class="yt-cinema-time" id="cinema-time-display">0:00 / 0:00</span>
+              </div>
+
+              <!-- Sağ Grup: Bizim Özel Ayarlarımız (Kalite Seçici, En-Boy, Hız, Altyazı, Kare Yakala, Ayrılabilir Pencere, Tam Ekran) -->
+              <div class="cinema-overlay-right yt-cinema-right">
+                <!-- Canlı Akış Çözünürlük / Kalite Seçici Dropdown -->
+                <div class="popover-btn-wrapper" id="wrapper-quality-dropdown" style="display:none;">
+                  <button class="yt-pill-btn dropdown-toggle-btn quality-pill-btn" id="btn-quality-dropdown" data-tooltip="Canlı Video Kalitesini Değiştir (4K / 2K / 1080p / 720p)">
+                    <span>🎬 <strong id="current-quality-label">1080p HD</strong></span> ▾
+                  </button>
+                  <div class="dropdown-popover-menu" id="menu-quality-popover"></div>
+                </div>
+
+                <!-- En-Boy Oranı Dropdown -->
+                <div class="popover-btn-wrapper">
+                  <button class="yt-pill-btn dropdown-toggle-btn" id="btn-ratio-dropdown" data-tooltip="En-Boy Oranını Değiştir">
+                    <span>📐 <strong id="current-ratio-label">Varsayılan</strong></span> ▾
+                  </button>
+                  <div class="dropdown-popover-menu" id="menu-ratio-popover">
+                    <button class="popover-item active" data-ratio="fit">Varsayılan (Orijinal)</button>
+                    <button class="popover-item" data-ratio="16-9">16:9 Geniş Ekran</button>
+                    <button class="popover-item" data-ratio="21-9">21:9 Sinema (Ultrawide)</button>
+                    <button class="popover-item" data-ratio="4-3">4:3 Klasik TV</button>
+                    <button class="popover-item" data-ratio="fill">Ekranı Doldur (Tam Esnet)</button>
+                    <button class="popover-item" data-ratio="cover">Sinema Yakınlaştır (Kırp)</button>
+                  </div>
+                </div>
+
+                <!-- Hız Dropdown -->
+                <div class="popover-btn-wrapper">
+                  <button class="yt-pill-btn dropdown-toggle-btn" id="btn-speed-dropdown" data-tooltip="Oynatma Hızını Değiştir">
+                    <span>⚡ <strong id="current-speed-label">1.0x</strong></span> ▾
+                  </button>
+                  <div class="dropdown-popover-menu" id="menu-speed-popover">
+                    <button class="popover-item" data-speed="0.5">0.5x Yavaş</button>
+                    <button class="popover-item" data-speed="0.75">0.75x</button>
+                    <button class="popover-item active" data-speed="1.0">1.0x Normal</button>
+                    <button class="popover-item" data-speed="1.25">1.25x</button>
+                    <button class="popover-item" data-speed="1.5">1.5x</button>
+                    <button class="popover-item" data-speed="2.0">2.0x Hızlı</button>
+                  </div>
+                </div>
+
+                <!-- Altyazı Aç/Kapat & Senkron -->
+                <button class="yt-ctrl-icon-btn" id="btn-toggle-subtitles" data-tooltip="Altyazı Aç / Kapat (C)" style="margin-right:3px;">
+                  <span style="font-weight:800; font-size:12px; border:1.5px solid currentColor; border-radius:3px; padding:0 3px;">CC</span>
+                </button>
+                <div class="yt-sub-pill" id="yt-sub-pill">
+                  <span class="sub-sync-label" id="btn-select-sub-file" title="Harici Altyazı Dosyası (.vtt, .srt) Seç">💬</span>
+                  <button class="yt-sub-step" id="btn-sub-minus" data-tooltip="Altyazıyı 50ms Geri Al">-50</button>
+                  <span id="sub-delay-val">0 ms</span>
+                  <button class="yt-sub-step" id="btn-sub-plus" data-tooltip="Altyazıyı 50ms İleri Al">+50</button>
+                </div>
+
+                <button class="yt-ctrl-icon-btn" id="btn-take-snapshot" data-tooltip="Kare Yakala (Kütüphaneye Kaydet)">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                </button>
+                <button class="yt-ctrl-icon-btn" id="btn-popout-video" data-tooltip="Sabitlenebilir Ayrılabilir Oynatıcıda Aç">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2"/><rect x="11" y="11" width="9" height="9" rx="1" fill="currentColor"/></svg>
+                </button>
+                <button class="yt-ctrl-icon-btn" id="btn-cinema-fullscreen" data-tooltip="Tam Ekran (F11)">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SEKME 6: 10 BANT EKOLAYZER ==================== -->
+      <section id="tab-ekolayzer" class="tab-pane">
+        <div class="view-header">
+          <div class="header-split">
+            <div>
+              <h2>10 Bant Stüdyo Ekolayzerı</h2>
+              <p>Donanım hızlandırmalı Web Audio API ile sıfır gecikmeli profesyonel ses işleme.</p>
+            </div>
+            <div class="header-actions" style="display:flex; align-items:center; gap:12px;">
+              <button class="btn btn-outline btn-sm" id="btn-eq-reset" data-tooltip="Tüm Frekansları ve Bas Güçlendiriciyi Sıfırla">🔄 Sıfırla</button>
+              <label class="switch-container">
+                <input type="checkbox" id="eq-power" checked>
+                <span class="switch-slider"></span>
+                <span class="switch-label">Ekolayzer Açık</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card eq-card">
+          <div class="eq-presets-bar">
+            <span class="presets-title">Hazır Ses Profilleri:</span>
+            <div class="presets-scroll">
+              <button class="btn-preset active" data-preset="flat" data-tooltip="Hiçbir frekansı değiştirmeden orijinal stüdyo sesini verir">⚖️ Doğal (Düz)</button>
+              <button class="btn-preset" data-preset="bass" data-tooltip="Derin basları ve davul vuruşlarını maksimuma çıkarır">🔥 Yoğun Bas (Subwoofer)</button>
+              <button class="btn-preset" data-preset="rock" data-tooltip="Elektro gitarları, basları ve zil seslerini güçlendirir">🎸 Rock &amp; Metal</button>
+              <button class="btn-preset" data-preset="pop" data-tooltip="Şarkıcı sesini ve parlak ritimleri öne çıkarır">🎤 Pop &amp; Netlik</button>
+              <button class="btn-preset" data-preset="electronic" data-tooltip="Derin alt basları ve keskin elektronik tizleri vurgular">🎧 Elektronik / Club</button>
+              <button class="btn-preset" data-preset="vocal" data-tooltip="Konuşma ve şarkıcı sesini en net hale getirir, uğultuyu kısar">🗣️ Vokal &amp; Diyalog</button>
+              <button class="btn-preset" data-preset="jazz" data-tooltip="Akustik enstrümanlara sıcak ve doğal bir gövde kazandırır">🎷 Akustik &amp; Jazz</button>
+              <button class="btn-preset" data-preset="classic" data-tooltip="Yaylıları ve orkestra derinliğini genişletir">🎻 Klasik &amp; Sinematik</button>
+              <button class="btn-preset" data-preset="live" data-tooltip="Konser alanı ferahlığı ve sahne atmosferi verir">🏟️ Canlı Konser</button>
+            </div>
+          </div>
+
+          <div class="eq-bass-boost-bar">
+            <label for="eq-bass-slider" class="eq-bass-label">
+              <svg class="eq-bass-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              <span>Ekstra Subwoofer Bas Güçlendirici (Derin Vuruş &amp; Titreşim):</span>
+            </label>
+            <input type="range" id="eq-bass-slider" class="theme-range-slider" min="0" max="100" value="0">
+            <span id="eq-bass-val">0%</span>
+          </div>
+
+          <div class="eq-zone-guide">
+            <div class="eq-zone-item">⚡ <strong>SOL BÖLGE (Baslar):</strong> Derin sarsıntı, davul vuruşu ve ses dolgunluğu</div>
+            <div class="eq-zone-item">🎸 <strong>ORTA BÖLGE (Gövde &amp; Vokal):</strong> Enstrüman sıcaklığı ve insan sesi netliği</div>
+            <div class="eq-zone-item">✨ <strong>SAĞ BÖLGE (Tizler):</strong> Zil detayları, keskinlik ve kristal ferahlık</div>
+          </div>
+
+          <div class="eq-sliders-grid" id="eq-sliders-container"></div>
+        </div>
+      </section>
+
+      <!-- ==================== SEKME 7: OBS OVERLAY (YAYINCI STÜDYOSU v4.0) ==================== -->
+      <section id="tab-obs" class="tab-pane">
+        <div class="view-header">
+          <div class="header-split">
+            <div>
+              <h2>📡 OBS Studio Yayıncı Overlay Merkezi (v5.0)</h2>
+              <p>Yayınlarınızda ve videolarınızda çalan şarkıyı/medyayı gerçek zamanlı, şeffaf ve animasyonlu olarak OBS ekranınıza yansıtın.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-primary" id="btn-copy-obs-url">📋 OBS Linkini Kopyala</button>
+              <button class="btn btn-outline" id="btn-open-obs-browser">🌐 Tarayıcıda Test Et</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 1. Kart: Portsuz Yerel Dosya Modu & 127.0.0.1 İzole Bağlantı Bilgisi -->
+        <div class="card setting-card" style="margin-bottom: 18px;">
+          <div class="setting-header-group">
+            <h3>🛡️ OBS Studio Bağlantı Seçenekleri (%100 Yerel &amp; Dış Ağa Kapalı)</h3>
+            <p class="setting-desc">İsterseniz <strong>hiçbir port kullanmadan doğrudan yerel dosya (`obs_yerel_overlay.html`)</strong> ile, isterseniz yalnızca bu bilgisayarın içinden erişilebilen (`127.0.0.1` Loopback korumalı) yerel adres ile kullanabilirsiniz. Her iki yöntemde de dış ağdan veya internetten erişim <strong>fiziksel ve yazılımsal olarak imkansızdır</strong>.</p>
+          </div>
+
+          <div style="margin-bottom: 14px;">
+            <label style="display:block; font-size:12.5px; font-weight:700; color:var(--accent-hover); margin-bottom:6px;">
+              📁 YÖNTEM 1 (ÖNERİLEN - PORTSUZ YEREL DOSYA MODU): OBS'de "Yerel Dosya (Local File)" kutusunu işaretleyip bu dosyayı seçin:
+            </label>
+            <div class="folder-select-box">
+              <input type="text" id="obs-local-file-input" value="C:\Revs_Library\Media\OBS_Overlay\obs_yerel_overlay.html" readonly style="font-family: monospace; font-weight: 700; color: #34d399;">
+              <button class="btn btn-primary" id="btn-copy-obs-local-file">📋 Dosya Yolunu Kopyala</button>
+              <button class="btn btn-secondary" id="btn-open-obs-local-folder">📂 Klasörde Göster</button>
+            </div>
+          </div>
+
+          <div style="margin-bottom: 18px;">
+            <label style="display:block; font-size:12.5px; font-weight:600; color:var(--text-muted); margin-bottom:6px;">
+              🔒 YÖNTEM 2 (YEREL LOOPBACK URL - Sadece 127.0.0.1 İç Soket): OBS'de "Yerel Dosya" işaretlemeden URL olarak yapıştırın:
+            </label>
+            <div class="folder-select-box">
+              <input type="text" id="obs-url-input" value="http://127.0.0.1:48750/obs" readonly style="font-family: monospace; font-weight: 700; color: var(--accent-hover);">
+              <button class="btn btn-outline" id="btn-copy-obs-url-inline">📋 URL Kopyala</button>
+            </div>
+            <div id="obs-port-warning-badge" style="display:none; margin-top:8px; padding:8px 12px; background:rgba(245, 158, 11, 0.15); border:1px solid rgba(245, 158, 11, 0.4); border-radius:6px; color:#fbbf24; font-size:12px; font-weight:600; align-items:center; gap:8px;">
+              <span style="font-size:16px;">⚠️</span>
+              <span id="obs-port-warning-text">Varsayılan port meşgul olduğundan dinamik port tahsis edildi, OBS linkini güncelleyiniz</span>
+            </div>
+          </div>
+
+          <div class="obs-preview-stage">
+            <div class="obs-preview-badge">🔴 CANLI OBS ÖNİZLEMESİ (ŞEFFAF KATMAN SİMÜLASYONU)</div>
+            <iframe id="obs-preview-iframe" src="/obs?preview=1" title="OBS Overlay Önizleme" class="obs-preview-frame"></iframe>
+          </div>
+        </div>
+
+        <!-- 2. Kart: OBS Widget Görsel Tasarım Stili -->
+        <div class="card setting-card" style="margin-bottom: 18px;">
+          <div class="setting-header-group">
+            <h3>🎨 OBS Overlay Tasarım Stili</h3>
+            <p class="setting-desc">Yayın ekranınıza en uygun kart tasarımını seçin. Seçiminiz OBS Studio'ya sayfayı yenilemeye gerek kalmadan anında yansır.</p>
+          </div>
+
+          <div class="bg-style-grid obs-style-grid">
+            <div class="bg-style-card obs-style-card active" data-obs-style="card">
+              <div class="bg-style-preview preview-bg-aurora">
+                <span class="bg-preview-icon">✨</span>
+              </div>
+              <div class="bg-style-info">
+                <strong>Cyber Neon Kart</strong>
+                <span>Buzlu cam, neon çerçeve ve bar</span>
+              </div>
+            </div>
+
+            <div class="bg-style-card obs-style-card" data-obs-style="vinyl">
+              <div class="bg-style-preview preview-bg-hologram">
+                <span class="bg-preview-icon">💿</span>
+              </div>
+              <div class="bg-style-info">
+                <strong>Dönen Plak (Vinyl)</strong>
+                <span>Canlı dönen plak kapağı &amp; kapsül</span>
+              </div>
+            </div>
+
+            <div class="bg-style-card obs-style-card" data-obs-style="pill">
+              <div class="bg-style-preview preview-bg-grid">
+                <span class="bg-preview-icon">⚡</span>
+              </div>
+              <div class="bg-style-info">
+                <strong>Kompakt Yayıncı Hapı</strong>
+                <span>Oyunlar için az yer kaplayan bar</span>
+              </div>
+            </div>
+
+            <div class="bg-style-card obs-style-card" data-obs-style="glass">
+              <div class="bg-style-preview preview-bg-none">
+                <span class="bg-preview-icon">💎</span>
+              </div>
+              <div class="bg-style-info">
+                <strong>Tam Şeffaf Cam</strong>
+                <span>Çerçevesiz minimal yayıncı katmanı</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Kart: OBS Davranış & Tema Ayarları -->
+        <div class="card setting-card">
+          <div class="setting-header-group">
+            <h3>⚙️ OBS Katman Davranışı &amp; Tema Senkronizasyonu</h3>
+            <p class="setting-desc">Overlay'in yayında ne zaman görüneceğini ve renk paletini özelleştirin.</p>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 18px;">
+            <label style="display:block; margin-bottom:8px; font-weight:600; font-size:13.5px;">OBS Overlay Tema Rengi:</label>
+            <select id="setting-obs-theme" class="form-control" style="max-width:340px;">
+              <option value="auto" selected>🔄 Uygulama Temasıyla Senkron (Otomatik)</option>
+              <option value="purple">🟣 Neon Mor (Cyber Midnight)</option>
+              <option value="cyan">🔵 Siber Camgöbeği (Cyber Cyan)</option>
+              <option value="oled">⚪ OLED Siyah &amp; Beyaz</option>
+              <option value="emerald">🟢 Zümrüt Yeşili (Spotify Green)</option>
+              <option value="crimson">🔴 Yakut Kırmızısı (Ruby Crimson)</option>
+              <option value="sakura">🌸 Sakura Pembesi (Blossom Pink)</option>
+              <option value="blue">🌊 Okyanus Mavisi (Electric Ocean)</option>
+              <option value="amber">🟠 Kehribar Ateşi (Sunset Amber)</option>
+            </select>
+          </div>
+
+          <div class="toggle-row" style="margin-top:12px; margin-bottom:14px;">
+            <label class="switch-container">
+              <input type="checkbox" id="setting-obs-hide-paused">
+              <span class="switch-slider"></span>
+              <span class="switch-label">Şarkı / Medya Duraklatıldığında OBS Ekranından Otomatik Gizle</span>
+            </label>
+          </div>
+
+          <div class="toggle-row" style="margin-top:12px; margin-bottom:14px;">
+            <label class="switch-container">
+              <input type="checkbox" id="setting-obs-popup-only">
+              <span class="switch-slider"></span>
+              <span class="switch-label">Sadece Yeni Şarkı Başladığında 8 Saniye Göster (Bildirim Modu)</span>
+            </label>
+          </div>
+
+          <div class="toggle-row" style="margin-top:12px; margin-bottom:14px;">
+            <label class="switch-container">
+              <input type="checkbox" id="setting-obs-show-eq" checked>
+              <span class="switch-slider"></span>
+              <span class="switch-label">Canlı Ses Dalgası (Ekolayzer) Animasyonunu Göster</span>
+            </label>
+          </div>
+
+          <div class="toggle-row" style="margin-top:12px; margin-bottom:4px;">
+            <label class="switch-container">
+              <input type="checkbox" id="setting-obs-show-progress" checked>
+              <span class="switch-slider"></span>
+              <span class="switch-label">Alt Süre ve İlerleme Çubuğunu Göster</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== AYARLAR & TERCIHLER (KATEGORIZE SAYFALAR) ==================== -->
+      <section id="tab-ayarlar" class="tab-pane">
+        <div class="view-header">
+          <h2>⚙️ Ayarlar & Tercihler</h2>
+          <p>Uygulama ayarlarını kategorilere ayrılmış alt sayfalardan yapılandırın.</p>
+        </div>
+
+        <!-- Ayarlar Alt Sekme Navigasyonu -->
+        <div class="settings-subnav">
+          <button class="settings-nav-btn active" data-settings-sub="sub-genel">📁 Genel & Klasör</button>
+          <button class="settings-nav-btn" data-settings-sub="sub-temalar">🎨 Temalar & Görünüm</button>
+          <button class="settings-nav-btn" data-settings-sub="sub-discord">🎮 Discord RPC</button>
+          <button class="settings-nav-btn" data-settings-sub="sub-kisayollar">⌨️ Tuş Atamaları</button>
+          <button class="settings-nav-btn" data-settings-sub="sub-bilesenler">🛠️ Bileşenler & Araçlar</button>
+        </div>
+
+        <!-- 1. Alt Sayfa: Genel & Klasör -->
+        <div class="settings-subpage active" id="sub-genel">
+          <div class="card setting-card">
+            <div class="setting-header-group">
+              <h3>📁 İndirme ve Kütüphane Dizini</h3>
+              <p class="setting-desc">Tüm dizi serileri ve indirilen dosyaların depolandığı ana klasör.</p>
+            </div>
+            <div class="folder-select-box">
+              <input type="text" id="setting-download-dir" placeholder="C:\Revs_Library\Media" readonly>
+              <button class="btn btn-secondary" id="btn-change-folder">Değiştir</button>
+              <button class="btn btn-outline" id="btn-reset-folder" title="Varsayılan Revs_Media_Library klasörüne sıfırla">Varsayılana Sıfırla</button>
+            </div>
+
+            <div class="form-group mt-3" style="margin-top:16px;">
+              <label>Eşzamanlı İndirme Sayısı:</label>
+              <select id="setting-concurrency" class="form-control" style="max-width:200px;">
+                <option value="1" selected>1 Görev (Önerilen)</option>
+                <option value="2">2 Görev</option>
+                <option value="3">3 Görev</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="card setting-card" style="margin-top: 18px;">
+            <div class="setting-header-group">
+              <h3>🛡️ YouTube Bot Koruması & Çerez Yönetimi</h3>
+              <p class="setting-desc">YouTube'un "Sign in to confirm you're not a bot" engelini aşmak için mobil istemci emülasyonu (Android/iOS) ve otomatik tarayıcı çerezleri kullanılır.</p>
+            </div>
+            <div class="form-group" style="margin-top: 14px;">
+              <label style="display:block; margin-bottom:6px; font-weight:600; font-size:13px;">Çerez / İstemci Seçimi:</label>
+              <select id="setting-youtube-cookies" class="form-control" style="max-width:340px;">
+                <option value="auto" selected>⚡ Otomatik (Android/iOS İstemci + Edge/Chrome Fallback)</option>
+                <option value="edge">🌐 Microsoft Edge Çerezleri (Önerilen)</option>
+                <option value="chrome">🌐 Google Chrome Çerezleri</option>
+                <option value="firefox">🦊 Mozilla Firefox Çerezleri</option>
+                <option value="brave">🦁 Brave Browser Çerezleri</option>
+                <option value="none">📱 Sadece Mobil İstemci (Çerezsiz)</option>
+              </select>
+              <small style="display:block; margin-top:6px; color:var(--text-muted); font-size:11.5px;">Aramalarda veya indirmelerde bot engeli oluşursa, YouTube'a giriş yaptığınız tarayıcınızı seçebilirsiniz.</small>
+            </div>
+          </div>
+
+          <div class="card setting-card" style="margin-top: 18px;">
+            <div class="setting-header-group">
+              <h3>🎬 DiziSol Varsayılan Ses &amp; Dil Tercihi</h3>
+              <p class="setting-desc">DiziSol içerikleri analiz edildiğinde öncelikli olarak seçilecek dil seçeneği.</p>
+            </div>
+            <div class="form-group" style="margin-top: 14px;">
+              <select id="select-dizisol-audio-pref" class="form-control" style="max-width:260px;">
+                <option value="sub" selected>💬 Orijinal Ses + Türkçe Altyazı</option>
+                <option value="dub">🎙️ Türkçe Dublaj</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Alt Sayfa: Temalar & Görünüm -->
+        <div class="settings-subpage" id="sub-temalar">
+          <div class="card setting-card">
+            <div class="setting-header-group" style="margin-bottom: 24px;">
+              <h3 style="margin-bottom: 6px;">🎨 Arayüz Tasarım Teması</h3>
+              <p class="setting-desc" style="color: var(--text-muted); font-size: 13px;">Uygulamanın renk paletini ve görsel temasını seçin. Seçilen tema tüm sayfalara ve oynatıcıya anında uygulanır.</p>
+            </div>
+            
+            <div class="theme-cards-grid">
+              <div class="theme-card active" data-theme-id="purple">
+                <div class="theme-preview purple-preview"></div>
+                <div class="theme-info">
+                  <strong>Neon Mor</strong>
+                  <span>Cyber Midnight</span>
+                </div>
+              </div>
+              <div class="theme-card" data-theme-id="cyan">
+                <div class="theme-preview cyan-preview"></div>
+                <div class="theme-info">
+                  <strong>Siber Camgöbeği</strong>
+                  <span>Cyber Cyan</span>
+                </div>
+              </div>
+              <div class="theme-card" data-theme-id="oled">
+                <div class="theme-preview oled-preview"></div>
+                <div class="theme-info">
+                  <strong>OLED Siyah</strong>
+                  <span>True Deep Black</span>
+                </div>
+              </div>
+              <div class="theme-card" data-theme-id="emerald">
+                <div class="theme-preview emerald-preview"></div>
+                <div class="theme-info">
+                  <strong>Zümrüt Yeşili</strong>
+                  <span>Spotify Green</span>
+                </div>
+              </div>
+              <div class="theme-card" data-theme-id="crimson">
+                <div class="theme-preview crimson-preview"></div>
+                <div class="theme-info">
+                  <strong>Yakut Kırmızısı</strong>
+                  <span>Ruby Crimson</span>
+                </div>
+              </div>
+              <div class="theme-card" data-theme-id="sakura">
+                <div class="theme-preview sakura-preview"></div>
+                <div class="theme-info">
+                  <strong>Sakura Pembesi</strong>
+                  <span>Blossom Pink</span>
+                </div>
+              </div>
+              <div class="theme-card" data-theme-id="blue">
+                <div class="theme-preview blue-preview"></div>
+                <div class="theme-info">
+                  <strong>Okyanus Mavisi</strong>
+                  <span>Electric Ocean</span>
+                </div>
+              </div>
+              <div class="theme-card" data-theme-id="amber">
+                <div class="theme-preview amber-preview"></div>
+                <div class="theme-info">
+                  <strong>Kehribar Ateşi</strong>
+                  <span>Sunset Amber Gold</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Arka Plan Ambiyansı & Özel Duvar Kağıdı Seçimi (Seçenek 0, 1, 3, 4) -->
+          <div class="card setting-card" style="margin-top: 18px;">
+            <div class="setting-header-group">
+              <h3>🌌 Menü Arka Plan Ambiyansı & Dokusu</h3>
+              <p class="setting-desc">Menülerdeki boş alanların görünümünü seçin. İsterseniz şu anki sade boş görünümü, siber aurora ışıltısını, hologram su damgasını, siber ızgarayı veya kendi bilgisayarınızdaki bir görseli kullanabilirsiniz.</p>
+            </div>
+
+            <div class="bg-style-grid">
+              <!-- Seçenek 0: Boş / Sade -->
+              <div class="bg-style-card" data-bg-style="none">
+                <div class="bg-style-preview preview-bg-none">
+                  <span class="bg-preview-icon">🌑</span>
+                </div>
+                <div class="bg-style-info">
+                  <strong>Sade / Boş (Klasik)</strong>
+                  <span>Efektsiz düz koyu arka plan</span>
+                </div>
+              </div>
+
+              <!-- Seçenek 1: Dinamik Siber Aurora -->
+              <div class="bg-style-card active" data-bg-style="aurora">
+                <div class="bg-style-preview preview-bg-aurora">
+                  <span class="bg-preview-icon">✨</span>
+                </div>
+                <div class="bg-style-info">
+                  <strong>Siber Aurora Işıltısı</strong>
+                  <span>Temaya duyarlı neon parıltı</span>
+                </div>
+              </div>
+
+              <!-- Seçenek 3: Yarı Saydam Siber Dalga & Hologram Su Damgası -->
+              <div class="bg-style-card" data-bg-style="hologram">
+                <div class="bg-style-preview preview-bg-hologram">
+                  <span class="bg-preview-icon">🎵</span>
+                </div>
+                <div class="bg-style-info">
+                  <strong>Siber Dalga & Hologram</strong>
+                  <span>Ses dalgası ve plak su damgası</span>
+                </div>
+              </div>
+
+              <!-- Seçenek 4a: Siber Izgara Dokusu -->
+              <div class="bg-style-card" data-bg-style="grid">
+                <div class="bg-style-preview preview-bg-grid">
+                  <span class="bg-preview-icon">🕸️</span>
+                </div>
+                <div class="bg-style-info">
+                  <strong>Siber Geometri & Izgara</strong>
+                  <span>Teknolojik matris kılavuz dokusu</span>
+                </div>
+              </div>
+
+              <!-- Seçenek 4b: Özel Görsel / Duvar Kağıdı -->
+              <div class="bg-style-card" data-bg-style="custom">
+                <div class="bg-style-preview preview-bg-custom" id="preview-box-custom">
+                  <span class="bg-preview-icon">🖼️</span>
+                </div>
+                <div class="bg-style-info">
+                  <strong>Özel Duvar Kağıdı</strong>
+                  <span>Bilgisayardan seçilen görsel</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Özel Görsel & Ambiyans Ayar Paneli -->
+            <div class="custom-wallpaper-panel" id="custom-wallpaper-panel">
+              <div class="wallpaper-actions-row">
+                <div class="wallpaper-file-info">
+                  <span class="wallpaper-label">🖼️ Özel Arka Plan Görseli:</span>
+                  <span class="wallpaper-path-text" id="bg-custom-path-label">Henüz özel görsel seçilmedi</span>
+                </div>
+                <div class="wallpaper-btns">
+                  <button class="btn btn-primary btn-sm" id="btn-select-bg-image">📁 Bilgisayardan Görsel Seç</button>
+                  <button class="btn btn-outline btn-sm" id="btn-clear-bg-image" style="color:var(--danger);">🗑️ Görseli Kaldır</button>
+                </div>
+              </div>
+
+              <div class="wallpaper-sliders-row">
+                <div class="wallpaper-slider-group">
+                  <label>Ambiyans / Görsel Yoğunluğu (Opaklık): <strong id="bg-opacity-val">22%</strong></label>
+                  <input type="range" id="slider-bg-opacity" class="seek-slider" min="5" max="75" value="22">
+                </div>
+                <div class="wallpaper-slider-group">
+                  <label>Özel Görsel Bulanıklığı (Blur): <strong id="bg-blur-val">4px</strong></label>
+                  <input type="range" id="slider-bg-blur" class="seek-slider" min="0" max="25" value="4">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mini Müzik Çalar Kapsamlı Özelleştirmeleri -->
+          <div class="card setting-card" style="margin-top: 18px;">
+            <div class="setting-header-group">
+              <h3>🗗 Mini Müzik Çalar Özelleştirmeleri</h3>
+              <p class="setting-desc">Kayan bağımsız mini müzik çaların temasını, pencere boyutunu, saydamlığını ve çalma listesi görünümünü özelleştirin.</p>
+            </div>
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:16px; margin-top:14px;">
+              <div class="form-group">
+                <label style="font-weight:600; font-size:12.5px; margin-bottom:5px; display:block;">Mini Çalar Teması / Renk Paleti:</label>
+                <select id="setting-mini-theme" class="form-control">
+                  <option value="auto" selected>🔄 Otomatik (Ana Uygulama Teması)</option>
+                  <option value="purple">🟣 Mor Neon (Cyber Purple)</option>
+                  <option value="obsidian">⚪ Obsidyen Siyah (OLED Dark)</option>
+                  <option value="emerald">🟢 Zümrüt Yeşili (Emerald Glow)</option>
+                  <option value="cyan">🔵 Siber Camgöbeği (Cyan Wave)</option>
+                  <option value="crimson">🔴 Kızıl Gül (Crimson Red)</option>
+                  <option value="sakura">🌸 Sakura Pembe (Sakura Blossom)</option>
+                  <option value="nebula">🌌 Nebula Çivit (Deep Indigo)</option>
+                  <option value="glass">✨ Buzlu Cam / Amber (Aero Glass)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label style="font-weight:600; font-size:12.5px; margin-bottom:5px; display:block;">Pencere Boyutu:</label>
+                <select id="setting-mini-size" class="form-control">
+                  <option value="slender" selected>🚀 Uzun İnce Bar (360x130) - Önerilen</option>
+                  <option value="modern">🗗 Modern Kart (260x420)</option>
+                  <option value="compact">📱 Kompakt Dikey (160x420)</option>
+                  <option value="wide">🖥️ Geniş Panel (320x460)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label style="font-weight:600; font-size:12.5px; margin-bottom:5px; display:block;">Pencere Saydamlığı (Glassmorphism):</label>
+                <select id="setting-mini-opacity" class="form-control">
+                  <option value="100">%100 (Opak - Klasik)</option>
+                  <option value="88" selected>%88 (Hafif Saydam Siber Cam - Önerilen)</option>
+                  <option value="72">%72 (Yarı Saydam Oyun Modu)</option>
+                  <option value="55">%55 (Yüksek Transparan)</option>
+                  <option value="40">%40 (Maksimum Şeffaf Masaüstü)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label style="font-weight:600; font-size:12.5px; margin-bottom:5px; display:block;">Şarkı Listesi Çekmecesi:</label>
+                <select id="setting-mini-drawer" class="form-control">
+                  <option value="closed" selected>Kapak Odaklı (İsteğe Bağlı Liste)</option>
+                  <option value="open">Açılışta Çalma Listesini Göster</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Alt Sayfa: Discord RPC -->
+        <div class="settings-subpage" id="sub-discord">
+          <div class="card setting-card">
+            <div class="setting-header-group">
+              <h3>🎮 Discord Canlı Durum (Rich Presence)</h3>
+              <p class="setting-desc">Çalan şarkı ve videoları Discord profilinizde canlı durum olarak görüntüler.</p>
+            </div>
+
+            <div class="toggle-row">
+              <label class="switch-container">
+                <input type="checkbox" id="setting-discord-toggle" checked>
+                <span class="switch-slider"></span>
+                <span class="switch-label">Discord Entegrasyonunu Etkinleştir</span>
+              </label>
+            </div>
+
+            <div class="form-group" style="margin-top:10px;">
+              <label for="setting-discord-cid">Discord Uygulama Kimliği (ID):</label>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <input type="text" id="setting-discord-cid" class="form-control" style="flex:1;" placeholder="1558766453484822649">
+                <button class="btn btn-secondary btn-sm" id="btn-reset-discord-cid">Varsayılana Sıfırla</button>
+                <button class="btn btn-primary btn-sm" id="btn-test-discord">Kaydet & Test Et</button>
+              </div>
+              <small style="color:var(--text-muted); font-size:11.5px; margin-top:4px;">
+                Varsayılan ID: <code>1558766453484822649</code> (Revs Media Studio Resmi Discord Uygulaması)
+              </small>
+            </div>
+
+            <div class="discord-status-msg" id="discord-test-result" style="margin-top:12px;"></div>
+          </div>
+        </div>
+
+        <!-- 4. Alt Sayfa: Tuş Atamaları -->
+        <div class="settings-subpage" id="sub-kisayollar">
+          <div class="card setting-card">
+            <div class="header-split" style="margin-bottom:18px;">
+              <div class="setting-header-group" style="margin-bottom:0;">
+                <h3>⌨️ Klavye Tuş Atamaları</h3>
+                <p class="setting-desc">Varsayılan olarak sadece Oynat/Durdur <code>Space</code> olarak tanımlıdır; diğer tuşları istediğiniz gibi atayabilirsiniz.</p>
+              </div>
+              <button class="btn btn-outline btn-sm" id="btn-reset-shortcuts">Varsayılanlara Sıfırla (Sadece Space)</button>
+            </div>
+
+            <div class="shortcuts-config-list" id="shortcuts-config-container">
+              <!-- Dinamik Tuş Atama Satırları Buraya Gelecek -->
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. Alt Sayfa: Bileşenler & Sistem Araçları (v3.7) -->
+        <div class="settings-subpage" id="sub-bilesenler">
+          <div class="card setting-card" style="margin-bottom:16px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+              <div class="setting-header-group" style="margin-bottom:0;">
+                <h3>🛠️ Sistem Gereksinimleri & Araç Tarayıcısı</h3>
+                <p class="setting-desc">Revs Studio'nun tam donanım yeteneklerini denetleyin ve eksik araçları tek tıkla kurun.</p>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" id="btn-install-all-missing">⚡ Eksik Servislerin Tümünü Kur</button>
+                <button class="btn btn-secondary btn-sm" id="btn-refresh-components">🔄 Bileşenleri Yeniden Tara</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="components-list-container" id="components-list-container">
+            <!-- Dinamik Bileşen Kartları Buraya Gelecek -->
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== SPOTIFY-TARZI ALT OYNATICI ÇUBUĞU ==================== -->
+  <footer class="now-playing-bar">
+    <div class="now-playing-left">
+      <img id="np-thumb" src="app_icon.png" alt="Cover" class="np-thumb">
+      <div class="np-info">
+        <span class="np-title" id="np-title">Henüz medya seçilmedi</span>
+        <span class="np-artist" id="np-artist">Revs Media Studio</span>
+      </div>
+      <button class="btn-icon" id="btn-np-fav" data-tooltip="Favorilere Ekle / Çıkar" title="Favorilere Ekle/Çıkar">
+        <svg id="np-heart-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+      </button>
+    </div>
+
+    <div class="now-playing-center">
+      <div class="player-controls">
+        <button class="btn-icon" id="btn-shuffle" data-tooltip="Karışık Çal (Açık / Kapalı)" title="Karışık Çal">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+        </button>
+        <button class="btn-icon" id="btn-prev" data-tooltip="Önceki Parça" title="Önceki Parça">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+        </button>
+        <button class="btn-icon" id="btn-seek-back-10" data-tooltip="10 sn Geri Sar (J)" title="10 sn Geri Sar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg>
+        </button>
+        <button class="btn-play-pause" id="btn-play-pause" data-tooltip="Oynat / Duraklat (Space)" title="Oynat / Duraklat">
+          <svg id="play-icon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          <svg id="pause-icon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+        </button>
+        <button class="btn-icon" id="btn-seek-forward-10" data-tooltip="10 sn İleri Sar (L)" title="10 sn İleri Sar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 17l5-5-5-5M6 17l5-5-5-5"/></svg>
+        </button>
+        <button class="btn-icon" id="btn-next" data-tooltip="Sonraki Parça" title="Sonraki Parça">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+        </button>
+        <button class="btn-icon" id="btn-repeat" data-tooltip="Tekrar Çal" title="Tekrar Çal">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+        </button>
+      </div>
+      <div class="playback-bar">
+        <span class="time-text" id="time-current">0:00</span>
+        <input type="range" class="seek-slider" id="seek-slider" min="0" max="100" value="0">
+        <span class="time-text" id="time-duration">0:00</span>
+      </div>
+    </div>
+
+    <div class="now-playing-right">
+      <button class="btn-icon" id="btn-goto-cinema" data-tooltip="Video Oynatıcı" title="Video Oynatıcı">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+      </button>
+      <button class="btn-icon" id="btn-goto-eq" data-tooltip="10 Bant Ekolayzer" title="Ekolayzer">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+      </button>
+      <button class="btn-icon" id="btn-bg-mode" data-tooltip="Arka Plan Müzik Modu (Sohbet & Oyun Seslerini Bastırmaz)" title="Arka Plan Müzik Modu">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+      </button>
+      <button class="btn-icon" id="btn-open-mini-from-bar" data-tooltip="Dikey Kayan Mini Müzik Çalar" title="Dikey Mini Çalar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="3"/><line x1="8" y1="6" x2="16" y2="6"/><circle cx="12" cy="14" r="3"/></svg>
+      </button>
+      <div class="volume-box">
+        <button class="btn-icon" id="btn-mute" data-tooltip="Sesi Kapat / Aç (M)" title="Sessize Al">
+          <svg id="vol-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+        </button>
+        <input type="range" class="vol-slider" id="vol-slider" min="0" max="100" value="85">
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== OYNATMA LİSTESİ SEÇİCİ MODAL ==================== -->
+  <div class="modal-overlay" id="modal-playlist" style="display:none;">
+    <div class="modal-box playlist-modal-box">
+      <div class="modal-header">
+        <div>
+          <h3 id="pl-modal-title">Oynatma Listesi Analizi</h3>
+          <span class="pl-meta-text" id="pl-meta-text">0 video bulundu</span>
+        </div>
+        <button class="btn-icon modal-close" id="btn-close-pl-modal">✕</button>
+      </div>
+
+      <div class="modal-search-row">
+        <input type="text" id="input-pl-filter" placeholder="Liste içinde video ara...">
+        <div class="pl-selection-btns">
+          <button class="btn-sm" id="btn-pl-select-all">Tümünü Seç</button>
+          <button class="btn-sm" id="btn-pl-deselect-all">Seçimi Kaldır</button>
+        </div>
+      </div>
+
+      <div class="modal-pl-options-bar">
+        <div class="form-group">
+          <label for="modal-pl-format">Format:</label>
+          <select id="modal-pl-format" class="form-control form-control-sm">
+            <optgroup label="Video">
+              <option value="MP4_BEST" selected>🎬 MP4 En Yüksek Kalite</option>
+              <option value="MP4_2160">🎬 MP4 2160p 4K</option>
+              <option value="MP4_1440">🎬 MP4 1440p 2K</option>
+              <option value="MP4_1080">🎬 MP4 1080p Full HD</option>
+              <option value="MP4_720">🎬 MP4 720p HD</option>
+            </optgroup>
+            <optgroup label="Ses">
+              <option value="MP3_320">🎵 MP3 320k</option>
+              <option value="FLAC">🎧 FLAC</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="modal-pl-tag">Etiket:</label>
+          <select id="modal-pl-tag" class="form-control form-control-sm">
+            <option value="Dizi_Seri" selected>📺 Dizi / Seri</option>
+            <option value="Müzik">🎵 Müzik</option>
+            <option value="İzlemelik">🎬 İzlemelik</option>
+            <option value="Etiketsiz">📁 Etiketsiz</option>
+          </select>
+        </div>
+        <div class="form-group" id="modal-pl-dizisol-audio-group" style="display:none;">
+          <label for="modal-pl-dizisol-audio">🎙️ Tüm Bölümler İçin:</label>
+          <select id="modal-pl-dizisol-audio" class="form-control form-control-sm">
+            <option value="sub" selected>📝 Türkçe Altyazılı</option>
+            <option value="dub">🎙️ Türkçe Dublaj</option>
+          </select>
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label for="modal-pl-series">Dizi/Klasör Adı:</label>
+          <input type="text" id="modal-pl-series" class="form-control form-control-sm" placeholder="Liste Başlığı">
+        </div>
+      </div>
+
+      <div class="playlist-items-scroll" id="pl-items-container"></div>
+
+      <div class="modal-footer">
+        <div class="pl-footer-left">
+          <span id="pl-selected-count">Seçilen: 0 video</span>
+        </div>
+        <div class="pl-footer-right">
+          <button class="btn btn-secondary" id="btn-pl-queue-selected">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>➕ Seçilenleri Kuyruğa Al (Beklet)</span>
+          </button>
+          <button class="btn btn-success" id="btn-pl-download-selected">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>⚡ Seçilenleri İndir</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== GENEL ONAY & GİRDİ DİYALOG MODALI (v3.7) ==================== -->
+  <div class="modal-overlay" id="modal-custom-dialog" style="display:none;">
+    <div class="modal-box custom-dialog-box">
+      <div class="modal-header">
+        <h3 id="custom-dialog-title">İşlem Onayı</h3>
+        <button class="btn-icon modal-close" id="btn-custom-dialog-close">✕</button>
+      </div>
+      <div class="modal-body custom-dialog-body">
+        <p id="custom-dialog-message">Bu işlemi gerçekleştirmek istediğinize emin misiniz?</p>
+        <div id="custom-dialog-select-wrap" style="display:none; margin-top:14px;">
+          <div class="playlist-picker-list" id="custom-dialog-select-list"></div>
+        </div>
+        <div id="custom-dialog-input-wrap" style="display:none; margin-top:14px;">
+          <input type="text" id="custom-dialog-input" class="form-control" placeholder="Değer girin...">
+        </div>
+      </div>
+      <div class="modal-footer custom-dialog-footer">
+        <button class="btn btn-secondary" id="btn-custom-dialog-cancel">İptal</button>
+        <button class="btn btn-primary" id="btn-custom-dialog-confirm">Tamam</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== YAKALANAN KARELER GÖRSEL ÖNİZLEME (LIGHTBOX) MODALI (v4.0 MATURE) ==================== -->
+  <div class="modal-overlay" id="modal-screenshot-viewer" style="display:none;">
+    <div class="modal-box screenshot-modal-box">
+      <div class="modal-header">
+        <div>
+          <h3 id="ss-modal-title">Yakalanan Kare Önizlemesi</h3>
+          <span class="pl-meta-text" id="ss-modal-meta"></span>
+        </div>
+        <button class="btn-icon modal-close" id="btn-close-ss-modal">✕</button>
+      </div>
+      <div class="ss-modal-img-wrap">
+        <img id="ss-modal-img" src="" alt="Screenshot" class="ss-modal-img">
+      </div>
+      <div class="modal-footer">
+        <div class="pl-footer-left"></div>
+        <div class="pl-footer-right" style="display:flex; gap:10px;">
+          <button class="btn btn-secondary" id="btn-ss-modal-folder">📁 Klasörde Göster</button>
+          <button class="btn btn-primary" id="btn-ss-modal-wallpaper">🖼️ Uygulama Arka Planı Yap</button>
+          <button class="btn btn-outline" id="btn-ss-modal-delete" style="color:var(--danger); border-color:var(--danger);">🗑️ Sil</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- YouTube Hesap & Oturum Yönetimi Modalı -->
+  <div class="modal-overlay" id="modal-youtube-account" style="display:none;">
+    <div class="modal-box yt-account-modal-box">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span style="font-size:22px;">🔐</span>
+          <div>
+            <h3 style="margin:0;">YouTube Hesap &amp; Oturum Ayarları</h3>
+            <span class="pl-meta-text">Bağlı hesabınızı görüntüleyin, oturumu kapatın veya tarayıcı çerezi seçin</span>
+          </div>
+        </div>
+        <button class="btn-icon modal-close" id="btn-close-yt-account-modal">✕</button>
+      </div>
+
+      <div class="modal-body yt-account-modal-body">
+        <!-- Hesap Durumu Profil Kartı -->
+        <div class="yt-profile-status-card" id="yt-profile-status-card">
+          <div class="yt-avatar-circle" id="yt-modal-avatar">👤</div>
+          <div class="yt-profile-details">
+            <div class="yt-status-tag" id="yt-modal-status-badge">🟢 Bağlı</div>
+            <h4 id="yt-modal-account-name">Google / YouTube Hesabı</h4>
+            <p id="yt-modal-account-email">hesap@gmail.com</p>
+            <span class="yt-session-source" id="yt-modal-session-source">Oturum Kaynağı: Microsoft Edge</span>
+          </div>
+          <div class="yt-profile-action">
+            <button class="btn btn-danger btn-sm" id="btn-yt-logout" title="Bağlı YouTube Oturumunu Kapat">🚪 Çıkış Yap</button>
+            <button class="btn btn-primary btn-sm" id="btn-modal-yt-login" style="display:none;">🔑 Giriş Yap</button>
+          </div>
+        </div>
+
+        <!-- Çerez & İstemci Seçimi -->
+        <div class="yt-cookie-settings-group">
+          <label style="font-weight:600; font-size:13px; color:var(--text-main); margin-bottom:8px; display:block;">Tarayıcı Çerez Kaynağı:</label>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <select id="select-modal-browser-cookie" class="form-control" style="flex:1; min-width:180px; height:34px; font-size:12.5px;">
+              <option value="auto">🌐 Otomatik (Tüm Tarayıcıları Algıla)</option>
+              <option value="edge">Edge Çerezleri</option>
+              <option value="chrome">Chrome Çerezleri</option>
+              <option value="brave">Brave Çerezleri</option>
+              <option value="firefox">Firefox Çerezleri</option>
+              <option value="cookies_file">Özel cookies.txt Dosyası</option>
+              <option value="none">Sadece Mobil İstemci (Çerezsiz)</option>
+            </select>
+            <button class="btn btn-secondary btn-sm" id="btn-modal-import-cookies">📁 cookies.txt Aktar</button>
+          </div>
+          <small style="display:block; margin-top:8px; color:var(--text-muted); font-size:11.5px;">
+            Tarayıcınızda açtığınız YouTube oturumunu algılayarak Ana Sayfa akışını, aboneliklerinizi ve YouTube Music kitaplığınızı kişiselleştirir.
+          </small>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="display:flex; justify-content:flex-end;">
+        <button class="btn btn-primary" id="btn-save-yt-account-modal">Tamam</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Bildirimi -->
+  <div class="toast-notification" id="toast" style="display:none;"></div>
+
+  <!-- Arka Plan Ses Öğesi -->
+  <audio id="global-audio-player" crossorigin="anonymous" preload="metadata"></audio>
+
+  <script src="app.js"></script>
+    </body>
+</html>

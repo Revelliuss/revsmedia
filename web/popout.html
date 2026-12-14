@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="purple">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Revs Ayrılabilir Video Oynatıcı</title>
+  <style>
+    :root, [data-theme="purple"] {
+      --bg-app: #090612;
+      --accent: #a855f7;
+      --accent-hover: #c084fc;
+      --accent-dark: #7c3aed;
+      --accent-rgb: 168, 85, 247;
+      --text-main: #f3e8ff;
+      --text-muted: #a1a1aa;
+    }
+    [data-theme="cyan"] {
+      --bg-app: #060d14;
+      --accent: #06b6d4;
+      --accent-hover: #22d3ee;
+      --accent-dark: #0891b2;
+      --accent-rgb: 6, 182, 212;
+      --text-main: #ecfeff;
+      --text-muted: #94a3b8;
+    }
+    [data-theme="oled"] {
+      --bg-app: #000000;
+      --accent: #f1f5f9;
+      --accent-hover: #ffffff;
+      --accent-dark: #94a3b8;
+      --accent-rgb: 241, 245, 249;
+      --text-main: #ffffff;
+      --text-muted: #888888;
+    }
+    [data-theme="emerald"] {
+      --bg-app: #040d0a;
+      --accent: #10b981;
+      --accent-hover: #34d399;
+      --accent-dark: #059669;
+      --accent-rgb: 16, 185, 129;
+      --text-main: #ecfdf5;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #000;
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      border: 1.5px solid rgba(var(--accent-rgb), 0.45);
+      border-radius: 12px;
+    }
+
+    .popout-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    #popout-video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+      cursor: pointer;
+    }
+    #popout-video.ratio-16-9 { aspect-ratio: 16 / 9; object-fit: fill; width: auto; height: 100%; max-width: 100%; }
+    #popout-video.ratio-21-9 { aspect-ratio: 21 / 9; object-fit: fill; width: 100%; height: auto; max-height: 100%; }
+    #popout-video.ratio-4-3  { aspect-ratio: 4 / 3;  object-fit: fill; width: auto; height: 100%; max-width: 100%; }
+    #popout-video.ratio-fill { width: 100%; height: 100%; object-fit: fill; }
+    #popout-video.ratio-cover { width: 100%; height: 100%; object-fit: cover; }
+
+    /* Üst Sürükleme ve Sabitleme Çubuğu */
+    .popout-topbar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 36px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.88), rgba(0,0,0,0.45), transparent);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      z-index: 20;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    .popout-stage.ui-visible .popout-topbar,
+    .popout-stage.paused .popout-topbar {
+      opacity: 1;
+    }
+
+    .pywebview-drag-region { -webkit-app-region: drag; }
+    .no-drag { -webkit-app-region: no-drag; }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      overflow: hidden;
+      flex: 1;
+      min-width: 0;
+    }
+    .topbar-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .top-btn {
+      background: rgba(15, 12, 24, 0.75);
+      border: 1px solid rgba(255,255,255,0.14);
+      color: #e2e8f0;
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 6px;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.18s ease;
+      backdrop-filter: blur(8px);
+      white-space: nowrap;
+    }
+    .top-btn:hover {
+      background: rgba(var(--accent-rgb), 0.3);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .top-btn.active {
+      background: rgba(var(--accent-rgb), 0.28);
+      border-color: var(--accent);
+      color: var(--accent-hover);
+      box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.35);
+    }
+    .top-btn-close:hover {
+      background: #ef4444;
+      border-color: #ef4444;
+      color: #fff;
+    }
+
+    /* Merkez Oynat/Durdur İkonu */
+    .center-flash {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.7);
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: rgba(12, 10, 22, 0.78);
+      border: 1.5px solid rgba(var(--accent-rgb), 0.65);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 15;
+    }
+    .center-flash.animate {
+      animation: flashPop 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes flashPop {
+      0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.75); }
+      70% { opacity: 0.85; transform: translate(-50%, -50%) scale(1.08); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.22); }
+    }
+
+    /* YouTube Tarzı Alt Kontrol Barı */
+    .yt-bottom-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 18px 10px 8px 10px;
+      background: linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.65) 60%, transparent 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 20;
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    .popout-stage.ui-visible .yt-bottom-bar,
+    .popout-stage.paused .yt-bottom-bar {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* YouTube İlerleme Çubuğu */
+    .yt-seek-wrap {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      height: 12px;
+      cursor: pointer;
+    }
+    .yt-seek-slider {
+      width: 100%;
+      height: 4px;
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255,255,255,0.25);
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+      transition: height 0.15s ease;
+    }
+    .yt-seek-wrap:hover .yt-seek-slider {
+      height: 6px;
+    }
+    .yt-seek-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent-hover);
+      box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.9);
+      cursor: pointer;
+    }
+
+    .yt-controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
+    .yt-left, .yt-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .yt-btn {
+      background: transparent;
+      border: none;
+      color: #f1f5f9;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+    }
+    .yt-btn:hover {
+      background: rgba(255,255,255,0.14);
+      color: var(--accent-hover);
+    }
+    .yt-btn.active {
+      color: var(--accent-hover);
+    }
+    .yt-btn.muted {
+      color: #ef4444;
+    }
+
+    .yt-time {
+      font-size: 11px;
+      font-family: "Consolas", monospace;
+      color: #e2e8f0;
+      margin-left: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .yt-vol-wrap {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    .yt-vol-slider {
+      width: 52px;
+      height: 4px;
+      -webkit-appearance: none;
+      background: rgba(255,255,255,0.28);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+      transition: opacity 0.2s ease;
+    }
+    .yt-vol-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #fff;
+      cursor: pointer;
+    }
+
+    /* Sağ Alt ⚙️ Ayarlar Açılır Menüsü (Tam Çalışan) */
+    .settings-menu-wrap {
+      position: relative;
+    }
+    .popout-settings-menu {
+      position: absolute;
+      right: 0;
+      bottom: 38px;
+      width: 230px;
+      background: rgba(13, 10, 22, 0.96);
+      border: 1px solid rgba(var(--accent-rgb), 0.45);
+      border-radius: 12px;
+      padding: 10px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.85);
+      backdrop-filter: blur(16px);
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 40;
+    }
+    .popout-settings-menu.open {
+      display: flex;
+    }
+    .psm-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .psm-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .psm-chips {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+    }
+    .psm-chip {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.1);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 4px;
+      border-radius: 6px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s ease;
+    }
+    .psm-chip:hover {
+      background: rgba(var(--accent-rgb), 0.22);
+      border-color: var(--accent);
+    }
+    .psm-chip.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .popout-toast {
+      position: absolute;
+      top: 44px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(14, 10, 24, 0.92);
+      border: 1px solid var(--accent);
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 999px;
+      z-index: 50;
+      display: none;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    #popout-stage.cursor-hidden,
+    #popout-stage.cursor-hidden *,
+    #popout-stage.cursor-hidden #popout-video {
+      cursor: none !important;
+    }
+    .popout-resize-br {
+      position: fixed;
+      right: 0;
+      bottom: 0;
+      width: 16px;
+      height: 16px;
+      cursor: nwse-resize;
+      z-index: 60;
+    }
+  </style>
+</head>
+<body>
+  <div class="popout-stage ui-visible" id="popout-stage">
+    <div class="popout-resize-br no-drag" id="popout-resize-br" title="Boyutlandır"></div>
+    <!-- Üst Sürükleme ve Sabitleme Çubuğu -->
+    <div class="popout-topbar pywebview-drag-region">
+      <div class="topbar-left pywebview-drag-region">
+        <span class="topbar-title" id="popout-title">Revs Ayrılabilir Video Oynatıcı</span>
+      </div>
+      <div class="topbar-actions no-drag">
+        <button class="top-btn" id="btn-popout-dual" title="Videoyu Ana Pencerede de Eşzamanlı Göster / Gizle">
+          📺 <span id="dual-label">Ana Ekran: Gizli</span>
+        </button>
+        <button class="top-btn active" id="btn-popout-pin" title="Ekran Üstüne Sabitle (Her Zaman Üstte)">
+          📌 <span id="pin-label">Sabit</span>
+        </button>
+        <button class="top-btn" id="btn-popout-restore" title="Ana Pencereye Geri Döndür">
+          🗖 Stüdyoya Dön
+        </button>
+        <button class="top-btn top-btn-close" id="btn-popout-close" title="Kapat">✕</button>
+      </div>
+    </div>
+
+    <div class="popout-toast" id="popout-toast"></div>
+
+    <!-- Video Öğesi (Ses ana penceredeki Ekolayzer/Subwoofer motorundan çıktığı için dahili ses kapalıdır, yankı yapmaz) -->
+    <video id="popout-video" crossorigin="anonymous" playsinline muted></video>
+
+    <!-- Merkez Oynat/Durdur İkonu -->
+    <div class="center-flash" id="center-flash"></div>
+
+    <!-- YouTube Tarzı Alt Kontrol Barı -->
+    <div class="yt-bottom-bar no-drag" id="yt-bottom-bar">
+      <div class="yt-seek-wrap">
+        <input type="range" class="yt-seek-slider" id="popout-seek" min="0" max="100" step="0.1" value="0">
+      </div>
+
+      <div class="yt-controls-row">
+        <div class="yt-left">
+          <button class="yt-btn" id="btn-p-play" title="Oynat / Duraklat (Space)">
+            <svg id="p-icon-play" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <svg id="p-icon-pause" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+          </button>
+          <button class="yt-btn" id="btn-p-rew" title="10 sn Geri Sar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg>
+          </button>
+          <button class="yt-btn" id="btn-p-fwd" title="10 sn İleri Sar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 17l5-5-5-5M6 17l5-5-5-5"/></svg>
+          </button>
+
+          <div class="yt-vol-wrap">
+            <button class="yt-btn" id="btn-p-mute" title="Sesi Kapat / Aç (M)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
+            <input type="range" class="yt-vol-slider" id="popout-vol" min="0" max="100" value="85">
+          </div>
+
+          <span class="yt-time" id="popout-time">0:00 / 0:00</span>
+        </div>
+
+        <div class="yt-right">
+          <button class="yt-btn" id="btn-p-snapshot" title="Kare Yakala (Kütüphaneye Kaydet)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          </button>
+
+          <!-- Sağ Alt ⚙️ Ayarlar Tuşu ve Açılır Menüsü -->
+          <div class="settings-menu-wrap">
+            <button class="yt-btn" id="btn-p-settings" title="Oynatıcı Ayarları (Hız & En-Boy Oranı)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1.51 1.65 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+
+            <div class="popout-settings-menu" id="popout-settings-menu">
+              <div class="psm-group">
+                <span class="psm-label">⚡ Oynatma Hızı</span>
+                <div class="psm-chips" id="psm-speed-chips">
+                  <button class="psm-chip" data-speed="0.5">0.5x</button>
+                  <button class="psm-chip" data-speed="0.75">0.75x</button>
+                  <button class="psm-chip active" data-speed="1">1.0x</button>
+                  <button class="psm-chip" data-speed="1.25">1.25x</button>
+                  <button class="psm-chip" data-speed="1.5">1.5x</button>
+                  <button class="psm-chip" data-speed="2">2.0x</button>
+                </div>
+              </div>
+
+              <div class="psm-group">
+                <span class="psm-label">📐 En-Boy Oranı</span>
+                <div class="psm-chips" id="psm-ratio-chips">
+                  <button class="psm-chip active" data-ratio="fit">Orijinal</button>
+                  <button class="psm-chip" data-ratio="16-9">16:9</button>
+                  <button class="psm-chip" data-ratio="21-9">21:9</button>
+                  <button class="psm-chip" data-ratio="4-3">4:3</button>
+                  <button class="psm-chip" data-ratio="fill">Doldur</button>
+                  <button class="psm-chip" data-ratio="cover">Kırp</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button class="yt-btn" id="btn-p-fs" title="Tam Ekran">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const vid = document.getElementById('popout-video');
+    const stage = document.getElementById('popout-stage');
+    const seek = document.getElementById('popout-seek');
+    const timeEl = document.getElementById('popout-time');
+    const settingsMenu = document.getElementById('popout-settings-menu');
+    let currentRatio = 'fit';
+    let currentTrackObj = null;
+    let hideTimer = null;
+    let isMutedUI = false;
+    let currentVolUI = 0.85;
+    let isDraggingSeek = false;
+    let isDraggingVol = false;
+
+    // Çift ses / yankı oluşmaması için video öğesinin kendi sesi her zaman kapalıdır;
+    // ses çıkışı ana penceredeki 10-Bant Ekolayzer ve Subwoofer motoru üzerinden sağlanır.
+    vid.muted = true;
+
+    function getRevsToken() {
+      if (window.__REVS_TOKEN__) return window.__REVS_TOKEN__;
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        return sp.get('token') || sp.get('session_token') || sp.get('revs_token') || '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function triggerMainAction(action, arg) {
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.trigger_player_action) {
+        window.pywebview.api.trigger_player_action(action, arg);
+      } else {
+        const tok = getRevsToken();
+        fetch('/api/player_action', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Revs-Token': tok
+          },
+          body: JSON.stringify({ action: action, arg: arg, token: tok })
+        }).catch(() => {});
+      }
+    }
+
+    function showPopoutToast(msg) {
+      const t = document.getElementById('popout-toast');
+      if (!t) return;
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(t._tm);
+      t._tm = setTimeout(() => { t.style.display = 'none'; }, 2200);
+    }
+
+    function fmtSec(s) {
+      if (!s || isNaN(s) || s < 0) return '0:00';
+      const m = Math.floor(s / 60);
+      const sec = Math.floor(s % 60);
+      return `${m}:${sec < 10 ? '0' : ''}${sec}`;
+    }
+
+    function updatePlayUI(forcePlayingState) {
+      const p = typeof forcePlayingState === 'boolean' ? forcePlayingState : !vid.paused;
+      document.getElementById('p-icon-play').style.display = p ? 'none' : 'block';
+      document.getElementById('p-icon-pause').style.display = p ? 'block' : 'none';
+      stage.classList.toggle('paused', !p);
+    }
+
+    function updatePopoutMuteUI(isMuted) {
+      isMutedUI = Boolean(isMuted);
+      const btnMute = document.getElementById('btn-p-mute');
+      const volSlider = document.getElementById('popout-vol');
+      if (!btnMute) return;
+      btnMute.classList.toggle('muted', isMutedUI);
+      if (isMutedUI) {
+        btnMute.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="2" y1="2" x2="22" y2="22" stroke="#EF4444" stroke-width="2.5"/><line x1="23" y1="9" x2="17" y2="15" stroke="#EF4444" stroke-width="2"/><line x1="17" y1="9" x2="23" y2="15" stroke="#EF4444" stroke-width="2"/></svg>';
+        btnMute.title = 'Sesi Aç (M) - Sessizde';
+        if (volSlider) volSlider.style.opacity = '0.35';
+      } else {
+        btnMute.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+        btnMute.title = 'Sesi Kapat / Aç (M)';
+        if (volSlider) volSlider.style.opacity = '1';
+      }
+    }
+
+    function updateDualBtnUI(isDual) {
+      const btnDual = document.getElementById('btn-popout-dual');
+      const lblDual = document.getElementById('dual-label');
+      if (btnDual) btnDual.classList.toggle('active', Boolean(isDual));
+      if (lblDual) lblDual.textContent = isDual ? 'Ana Ekran: Açık' : 'Ana Ekran: Gizli';
+    }
+
+    function togglePlay() {
+      if (!vid.src) return;
+      const willPlay = vid.paused;
+      if (willPlay) vid.play().catch(() => {});
+      else vid.pause();
+      updatePlayUI(willPlay);
+      triggerMainAction('play_pause');
+
+      const fl = document.getElementById('center-flash');
+      fl.innerHTML = !willPlay
+        ? '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>'
+        : '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+      fl.classList.remove('animate');
+      void fl.offsetWidth;
+      fl.classList.add('animate');
+    }
+
+    window.applyPopoutTheme = function(th) {
+      document.documentElement.setAttribute('data-theme', th || 'purple');
+    };
+
+    window.syncFromMain = function(st) {
+      if (!st) return;
+      vid.muted = true; // Her zaman dahili ses kapalı (Ana pencere ses motoru aktif)
+      if (st.theme) window.applyPopoutTheme(st.theme);
+
+      if (st.track && st.track.url) {
+        currentTrackObj = st.track;
+        document.getElementById('popout-title').textContent = st.track.name || 'Video';
+        if (vid.getAttribute('data-track-url') !== st.track.url) {
+          vid.setAttribute('data-track-url', st.track.url);
+          vid.src = st.track.url;
+        }
+      }
+
+      if (typeof st.volume === 'number' && !isDraggingVol) {
+        currentVolUI = st.volume;
+        document.getElementById('popout-vol').value = Math.round(st.volume * 100);
+      }
+      if (typeof st.isMuted === 'boolean') {
+        updatePopoutMuteUI(st.isMuted);
+      }
+      if (typeof st.dualVideoView === 'boolean') {
+        updateDualBtnUI(st.dualVideoView);
+      }
+      if (st.playbackRate && Math.abs((vid.playbackRate || 1) - st.playbackRate) > 0.01) {
+        vid.playbackRate = st.playbackRate;
+        document.querySelectorAll('#psm-speed-chips .psm-chip').forEach(c => {
+          c.classList.toggle('active', parseFloat(c.dataset.speed) === st.playbackRate);
+        });
+      }
+      if (st.ratio && currentRatio !== st.ratio) {
+        currentRatio = st.ratio;
+        vid.className = st.ratio === 'fit' ? '' : `ratio-${st.ratio}`;
+        document.querySelectorAll('#psm-ratio-chips .psm-chip').forEach(c => {
+          c.classList.toggle('active', c.dataset.ratio === st.ratio);
+        });
+      }
+
+      if (typeof st.currentTime === 'number' && !isDraggingSeek) {
+        const dur = st.duration || vid.duration || 0;
+        if (dur > 0) {
+          seek.value = Math.min(100, Math.max(0, (st.currentTime / dur) * 100));
+          timeEl.textContent = `${fmtSec(st.currentTime)} / ${fmtSec(dur)}`;
+        }
+        if (vid.readyState >= 1) {
+          const drift = Math.abs((vid.currentTime || 0) - st.currentTime);
+          const maxDrift = Math.max(0.45, 0.45 * (vid.playbackRate || 1));
+          if (drift > maxDrift) {
+            try { vid.currentTime = st.currentTime; } catch (e) {}
+          }
+        }
+      }
+
+      if (typeof st.isPlaying === 'boolean') {
+        if (st.isPlaying && vid.paused && vid.readyState >= 1) {
+          vid.play().catch(() => {});
+        } else if (!st.isPlaying && !vid.paused) {
+          vid.pause();
+        }
+        updatePlayUI(st.isPlaying);
+      }
+    };
+
+    window.loadPopoutState = function(st) {
+      if (!st) return;
+      vid.muted = true;
+      window.syncFromMain(st);
+      const targetTime = st.currentTime || 0;
+      const shouldPlay = st.isPlaying !== false;
+      const onLoaded = () => {
+        vid.muted = true;
+        if (targetTime > 0) {
+          try { vid.currentTime = targetTime; } catch (e) {}
+        }
+        if (shouldPlay) vid.play().catch(() => {});
+        else vid.pause();
+        updatePlayUI(shouldPlay);
+      };
+      if (vid.readyState >= 1) onLoaded();
+      else vid.addEventListener('loadedmetadata', onLoaded, { once: true });
+    };
+
+    function closeAndSyncBack() {
+      const payload = {
+        currentTime: vid.currentTime || 0,
+        isPlaying: !vid.paused,
+        playbackRate: vid.playbackRate || 1,
+        ratio: currentRatio,
+        volume: currentVolUI,
+        isMuted: isMutedUI
+      };
+      vid.pause();
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.close_video_popout) {
+        window.pywebview.api.close_video_popout(payload);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      let lastPopMouseX = -9999;
+      let lastPopMouseY = -9999;
+      function schedulePopoutHide() {
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => {
+          if (!vid.paused && !settingsMenu.classList.contains('open')) {
+            stage.classList.remove('ui-visible');
+            stage.classList.add('cursor-hidden');
+          }
+        }, 7000);
+      }
+      stage.addEventListener('mousemove', (e) => {
+        const mx = typeof e.screenX === 'number' ? e.screenX : e.clientX;
+        const my = typeof e.screenY === 'number' ? e.screenY : e.clientY;
+        if (Math.abs(mx - lastPopMouseX) < 2 && Math.abs(my - lastPopMouseY) < 2) return;
+        lastPopMouseX = mx;
+        lastPopMouseY = my;
+        stage.classList.add('ui-visible');
+        stage.classList.remove('cursor-hidden');
+        schedulePopoutHide();
+      });
+      stage.addEventListener('mouseleave', () => {
+        if (!vid.paused && !settingsMenu.classList.contains('open')) {
+          stage.classList.remove('ui-visible');
+          stage.classList.add('cursor-hidden');
+        }
+      });
+      vid.addEventListener('play', schedulePopoutHide);
+      vid.addEventListener('pause', () => {
+        clearTimeout(hideTimer);
+        stage.classList.add('ui-visible');
+        stage.classList.remove('cursor-hidden');
+      });
+
+      let _popClickTimer = null;
+      vid.addEventListener('click', () => {
+        if (settingsMenu.classList.contains('open')) {
+          settingsMenu.classList.remove('open');
+          document.getElementById('btn-p-settings').classList.remove('active');
+          return;
+        }
+        clearTimeout(_popClickTimer);
+        _popClickTimer = setTimeout(() => {
+          togglePlay();
+        }, 190);
+      });
+
+      vid.addEventListener('dblclick', (e) => {
+        e.preventDefault();
+        clearTimeout(_popClickTimer);
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+        else document.exitFullscreen().catch(() => {});
+      });
+
+      stage.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.05 : -0.05;
+        currentVolUI = Math.max(0, Math.min(1, (currentVolUI || 0) + delta));
+        if (currentVolUI > 0 && isMutedUI) {
+          updatePopoutMuteUI(false);
+        }
+        document.getElementById('popout-vol').value = Math.round(currentVolUI * 100);
+        triggerMainAction('volume', currentVolUI);
+        showPopoutToast(`🔊 Ses: %${Math.round(currentVolUI * 100)}`);
+      }, { passive: false });
+
+      vid.addEventListener('timeupdate', () => {
+        if (!vid.duration || isDraggingSeek) return;
+        seek.value = (vid.currentTime / vid.duration) * 100;
+        timeEl.textContent = `${fmtSec(vid.currentTime)} / ${fmtSec(vid.duration)}`;
+      });
+
+      let _lastSeekSync = 0;
+      seek.addEventListener('mousedown', () => { isDraggingSeek = true; });
+      seek.addEventListener('mouseup', () => { isDraggingSeek = false; });
+      seek.addEventListener('input', (e) => {
+        isDraggingSeek = true;
+        const pct = parseFloat(e.target.value) / 100;
+        if (vid.duration) {
+          vid.currentTime = pct * vid.duration;
+          timeEl.textContent = `${fmtSec(vid.currentTime)} / ${fmtSec(vid.duration)}`;
+        }
+        const now = performance.now();
+        if (now - _lastSeekSync > 60) {
+          _lastSeekSync = now;
+          triggerMainAction('seek_pct', pct);
+        }
+      });
+      seek.addEventListener('change', (e) => {
+        isDraggingSeek = false;
+        const pct = parseFloat(e.target.value) / 100;
+        triggerMainAction('seek_pct', pct);
+      });
+
+      const popResizeBr = document.getElementById('popout-resize-br');
+      if (popResizeBr) {
+        popResizeBr.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const startX = e.screenX;
+          const startY = e.screenY;
+          const startW = window.outerWidth || window.innerWidth;
+          const startH = window.outerHeight || window.innerHeight;
+          let lastCall = 0;
+          const onMove = (ev) => {
+            const now = performance.now();
+            if (now - lastCall < 24) return;
+            lastCall = now;
+            const nextW = Math.max(320, startW + (ev.screenX - startX));
+            const nextH = Math.max(200, startH + (ev.screenY - startY));
+            if (window.pywebview && window.pywebview.api && window.pywebview.api.resize_popout_window) {
+              window.pywebview.api.resize_popout_window(Math.round(nextW), Math.round(nextH));
+            }
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+      }
+
+      document.getElementById('btn-p-play').onclick = togglePlay;
+      document.getElementById('btn-p-rew').onclick = () => {
+        if (vid.duration) vid.currentTime = Math.max(0, vid.currentTime - 10);
+        triggerMainAction('seek_back');
+        showPopoutToast('⏪ 10 sn Geri');
+      };
+      document.getElementById('btn-p-fwd').onclick = () => {
+        if (vid.duration) vid.currentTime = Math.min(vid.duration, vid.currentTime + 10);
+        triggerMainAction('seek_fwd');
+        showPopoutToast('⏩ 10 sn İleri');
+      };
+
+      const volSliderEl = document.getElementById('popout-vol');
+      volSliderEl.addEventListener('mousedown', () => { isDraggingVol = true; });
+      volSliderEl.addEventListener('mouseup', () => { isDraggingVol = false; });
+      volSliderEl.oninput = (e) => {
+        isDraggingVol = true;
+        currentVolUI = parseFloat(e.target.value) / 100;
+        if (currentVolUI > 0 && isMutedUI) {
+          updatePopoutMuteUI(false);
+        }
+        triggerMainAction('volume', currentVolUI);
+      };
+      volSliderEl.onchange = () => { isDraggingVol = false; };
+
+      document.getElementById('btn-p-mute').onclick = () => {
+        const nextMuted = !isMutedUI;
+        updatePopoutMuteUI(nextMuted);
+        triggerMainAction('mute');
+        showPopoutToast(nextMuted ? '🔇 Sessize Alındı' : '🔊 Ses Açıldı');
+      };
+
+      // 📺 Ana Ekranda da Eşzamanlı Göster / Gizle
+      const btnDual = document.getElementById('btn-popout-dual');
+      if (btnDual) {
+        btnDual.onclick = () => {
+          const nextDual = !btnDual.classList.contains('active');
+          updateDualBtnUI(nextDual);
+          triggerMainAction('toggle_dual_video');
+          showPopoutToast(nextDual ? '📺 Ana Ekranda Eşzamanlı Oynatma Açık' : '🙈 Ana Ekran Görüntüsü Gizlendi');
+        };
+      }
+
+      // Sağ Alt ⚙️ Ayarlar Menüsü
+      const btnSet = document.getElementById('btn-p-settings');
+      btnSet.onclick = (e) => {
+        e.stopPropagation();
+        settingsMenu.classList.toggle('open');
+        btnSet.classList.toggle('active', settingsMenu.classList.contains('open'));
+      };
+
+      document.querySelectorAll('#psm-speed-chips .psm-chip').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const sp = parseFloat(btn.dataset.speed);
+          vid.playbackRate = sp;
+          document.querySelectorAll('#psm-speed-chips .psm-chip').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          triggerMainAction('speed', sp);
+          showPopoutToast(`⚡ Hız: ${sp}x`);
+        };
+      });
+
+      document.querySelectorAll('#psm-ratio-chips .psm-chip').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          currentRatio = btn.dataset.ratio;
+          vid.className = currentRatio === 'fit' ? '' : `ratio-${currentRatio}`;
+          document.querySelectorAll('#psm-ratio-chips .psm-chip').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          triggerMainAction('ratio', currentRatio);
+          showPopoutToast(`📐 Görünüm: ${btn.textContent}`);
+        };
+      });
+
+      // Kare Yakala
+      document.getElementById('btn-p-snapshot').onclick = () => {
+        if (!vid.videoWidth) return;
+        const c = document.createElement('canvas');
+        c.width = vid.videoWidth;
+        c.height = vid.videoHeight;
+        c.getContext('2d').drawImage(vid, 0, 0, c.width, c.height);
+        if (window.pywebview && window.pywebview.api) {
+          window.pywebview.api.save_screenshot(c.toDataURL('image/png')).then(res => {
+            if (res) {
+              triggerMainAction('refresh_library');
+              showPopoutToast('📸 Kare Kütüphaneye Kaydedildi!');
+            }
+          });
+        }
+      };
+
+      // Tam Ekran
+      document.getElementById('btn-p-fs').onclick = () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+        else document.exitFullscreen().catch(() => {});
+      };
+
+      // 📌 Üstte Sabitle (Pin)
+      const btnPin = document.getElementById('btn-popout-pin');
+      btnPin.onclick = () => {
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.toggle_pin_popout) {
+          window.pywebview.api.toggle_pin_popout().then(res => {
+            const pinned = Boolean(res && res.pinned);
+            btnPin.classList.toggle('active', pinned);
+            document.getElementById('pin-label').textContent = pinned ? 'Sabit' : 'Serbest';
+            showPopoutToast(pinned ? '📌 Pencere Ekran Üstüne Sabitlendi' : '📌 Sabitleme Kaldırıldı');
+          });
+        }
+      };
+
+      document.getElementById('btn-popout-restore').onclick = closeAndSyncBack;
+      document.getElementById('btn-popout-close').onclick = closeAndSyncBack;
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+        else if (e.code === 'KeyM') { e.preventDefault(); document.getElementById('btn-p-mute').click(); }
+        else if (e.code === 'ArrowLeft' && vid.duration) {
+          e.preventDefault();
+          vid.currentTime = Math.max(0, vid.currentTime - 5);
+          triggerMainAction('seek_rel', -5);
+        }
+        else if (e.code === 'ArrowRight' && vid.duration) {
+          e.preventDefault();
+          vid.currentTime = Math.min(vid.duration, vid.currentTime + 5);
+          triggerMainAction('seek_rel', 5);
+        }
+      });
+
+      const fetchInit = () => {
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.get_popout_state) {
+          window.pywebview.api.get_popout_state().then(st => {
+            if (st) window.loadPopoutState(st);
+          });
+        } else {
+          const tok = getRevsToken();
+          if (tok) {
+            fetch(`/api/player_state?token=${encodeURIComponent(tok)}`, {
+              headers: { 'X-Revs-Token': tok }
+            })
+              .then(r => r.ok ? r.json() : null)
+              .then(st => { if (st && window.loadPopoutState) window.loadPopoutState(st); })
+              .catch(() => {});
+          }
+        }
+      };
+      window.addEventListener('pywebviewready', fetchInit);
+      setTimeout(fetchInit, 150);
+    });
+  </script>
+</body>
+</html>

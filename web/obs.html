@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="purple" data-obs-style="card">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Revs Media Studio - OBS Overlay v5.0</title>
+  <style>
+    :root, [data-theme="purple"] {
+      --bg-card: rgba(16, 11, 28, 0.88);
+      --bg-inner: rgba(26, 18, 44, 0.92);
+      --accent: #a855f7;
+      --accent-hover: #c084fc;
+      --accent-dark: #7c3aed;
+      --accent-rgb: 168, 85, 247;
+      --text-main: #ffffff;
+      --text-muted: #cbd5e1;
+    }
+
+    [data-theme="cyan"] {
+      --bg-card: rgba(8, 16, 26, 0.88);
+      --bg-inner: rgba(13, 27, 42, 0.92);
+      --accent: #06b6d4;
+      --accent-hover: #22d3ee;
+      --accent-dark: #0891b2;
+      --accent-rgb: 6, 182, 212;
+      --text-main: #ffffff;
+      --text-muted: #cbd5e1;
+    }
+
+    [data-theme="oled"] {
+      --bg-card: rgba(5, 5, 5, 0.92);
+      --bg-inner: rgba(18, 18, 18, 0.95);
+      --accent: #f8fafc;
+      --accent-hover: #ffffff;
+      --accent-dark: #94a3b8;
+      --accent-rgb: 248, 250, 252;
+      --text-main: #ffffff;
+      --text-muted: #a1a1aa;
+    }
+
+    [data-theme="emerald"] {
+      --bg-card: rgba(6, 18, 14, 0.88);
+      --bg-inner: rgba(11, 32, 24, 0.92);
+      --accent: #10b981;
+      --accent-hover: #34d399;
+      --accent-dark: #059669;
+      --accent-rgb: 16, 185, 129;
+      --text-main: #ffffff;
+      --text-muted: #cbd5e1;
+    }
+
+    [data-theme="crimson"] {
+      --bg-card: rgba(24, 6, 10, 0.9);
+      --bg-inner: rgba(40, 10, 18, 0.94);
+      --accent: #f43f5e;
+      --accent-hover: #fb7185;
+      --accent-dark: #e11d48;
+      --accent-rgb: 244, 63, 94;
+      --text-main: #ffffff;
+      --text-muted: #fecdd3;
+    }
+
+    [data-theme="sakura"] {
+      --bg-card: rgba(24, 8, 22, 0.9);
+      --bg-inner: rgba(42, 14, 36, 0.94);
+      --accent: #ec4899;
+      --accent-hover: #f472b6;
+      --accent-dark: #db2777;
+      --accent-rgb: 236, 72, 153;
+      --text-main: #ffffff;
+      --text-muted: #fbcfe8;
+    }
+
+    [data-theme="blue"] {
+      --bg-card: rgba(8, 14, 30, 0.9);
+      --bg-inner: rgba(14, 24, 52, 0.94);
+      --accent: #3b82f6;
+      --accent-hover: #60a5fa;
+      --accent-dark: #2563eb;
+      --accent-rgb: 59, 130, 246;
+      --text-main: #ffffff;
+      --text-muted: #bfdbfe;
+    }
+
+    [data-theme="amber"] {
+      --bg-card: rgba(24, 14, 4, 0.9);
+      --bg-inner: rgba(42, 24, 8, 0.94);
+      --accent: #f59e0b;
+      --accent-hover: #fbbf24;
+      --accent-dark: #d97706;
+      --accent-rgb: 245, 158, 11;
+      --text-main: #ffffff;
+      --text-muted: #fde68a;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 16px;
+    }
+
+    /* Ana Overlay Kapsayıcısı */
+    .obs-widget {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      width: 450px;
+      max-width: 100%;
+      padding: 14px 18px;
+      background: var(--bg-card);
+      border: 1.5px solid rgba(var(--accent-rgb), 0.55);
+      border-radius: 18px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75), 0 0 24px rgba(var(--accent-rgb), 0.28);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s ease, box-shadow 0.3s ease;
+      overflow: hidden;
+    }
+
+    .obs-widget.hidden-overlay {
+      opacity: 0 !important;
+      transform: translateY(20px) scale(0.94) !important;
+      pointer-events: none !important;
+    }
+
+    /* Kapak Görseli Kutusu */
+    .obs-cover-wrap {
+      position: relative;
+      width: 74px;
+      height: 74px;
+      border-radius: 13px;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: #08060c;
+      border: 1.5px solid rgba(var(--accent-rgb), 0.45);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+      transition: border-radius 0.35s ease, width 0.35s ease, height 0.35s ease;
+    }
+
+    .obs-cover-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Plak ortası deliği (Sadece vinyl modunda görünür) */
+    .vinyl-center-hole {
+      display: none;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #09070f;
+      border: 2.5px solid var(--accent);
+      box-shadow: 0 0 8px rgba(0,0,0,0.9);
+      z-index: 3;
+    }
+
+    /* Sağ Bilgi Sütunu */
+    .obs-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .obs-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .obs-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: var(--accent-hover);
+      background: rgba(var(--accent-rgb), 0.16);
+      border: 1px solid rgba(var(--accent-rgb), 0.35);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    /* Canlı Ekolayzer Barları */
+    .obs-eq {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2.5px;
+      height: 12px;
+    }
+
+    .obs-eq span {
+      width: 2.5px;
+      height: 4px;
+      background: var(--accent);
+      border-radius: 2px;
+      animation: eqBounce 0.8s ease-in-out infinite alternate;
+    }
+
+    .obs-eq span:nth-child(1) { animation-duration: 0.55s; }
+    .obs-eq span:nth-child(2) { animation-duration: 0.85s; animation-delay: 0.15s; }
+    .obs-eq span:nth-child(3) { animation-duration: 0.65s; animation-delay: 0.3s; }
+    .obs-eq span:nth-child(4) { animation-duration: 0.9s; animation-delay: 0.1s; }
+
+    .obs-widget.paused .obs-eq span {
+      animation-play-state: paused !important;
+      height: 3px !important;
+    }
+
+    @keyframes eqBounce {
+      0% { height: 3px; }
+      100% { height: 12px; }
+    }
+
+    .obs-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: -0.2px;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+    }
+
+    .obs-artist {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Süre ve İlerleme Çubuğu */
+    .obs-progress-wrap {
+      margin-top: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .obs-progress-bar {
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .obs-progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent-dark), var(--accent), var(--accent-hover));
+      border-radius: 999px;
+      box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.85);
+      transition: width 0.35s linear;
+    }
+
+    .obs-time-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-family: "Consolas", monospace;
+      color: var(--accent-hover);
+      opacity: 0.9;
+    }
+
+    /* ==================== STİL 2: DÖNEN PLAK (VINYL EDITION) ==================== */
+    html[data-obs-style="vinyl"] .obs-widget {
+      border-radius: 50px 18px 18px 50px;
+      padding-left: 10px;
+    }
+
+    html[data-obs-style="vinyl"] .obs-cover-wrap {
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      border: 3px solid rgba(var(--accent-rgb), 0.7);
+      box-shadow: 0 0 20px rgba(var(--accent-rgb), 0.4), inset 0 0 12px #000;
+      animation: vinylSpin 7s linear infinite;
+    }
+
+    html[data-obs-style="vinyl"] .obs-widget.paused .obs-cover-wrap {
+      animation-play-state: paused !important;
+    }
+
+    html[data-obs-style="vinyl"] .vinyl-center-hole {
+      display: block;
+    }
+
+    @keyframes vinylSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    /* ==================== STİL 3: KOMPAKT YAYINCI HAPI (MINIMAL PILL) ==================== */
+    html[data-obs-style="pill"] .obs-widget {
+      border-radius: 999px;
+      padding: 8px 20px 8px 10px;
+      width: 410px;
+      gap: 12px;
+    }
+
+    html[data-obs-style="pill"] .obs-cover-wrap {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+    }
+
+    html[data-obs-style="pill"] .obs-title {
+      font-size: 14px;
+    }
+
+    html[data-obs-style="pill"] .obs-artist {
+      font-size: 11.5px;
+    }
+
+    html[data-obs-style="pill"] .obs-time-row {
+      display: none;
+    }
+
+    /* ==================== STİL 4: TAM ŞEFFAF CAM (FRAMELESS STREAMER) ==================== */
+    html[data-obs-style="glass"] .obs-widget {
+      background: rgba(8, 8, 12, 0.35);
+      border-color: rgba(var(--accent-rgb), 0.25);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(6px);
+    }
+
+    html[data-obs-style="glass"] .obs-title {
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 12px rgba(var(--accent-rgb), 0.5);
+    }
+
+    html[data-obs-style="glass"] .obs-artist {
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="obs-widget" id="obs-widget">
+    <div class="obs-cover-wrap">
+      <img id="obs-cover" src="" alt="Cover" class="obs-cover-img" onerror="this.removeAttribute('data-raw-src'); this.src=getThemeLogoDataUri(document.documentElement.getAttribute('data-theme')||'purple');">
+      <div class="vinyl-center-hole"></div>
+    </div>
+
+    <div class="obs-info">
+      <div class="obs-top-row">
+        <span class="obs-badge" id="obs-status-badge">
+          <span class="obs-eq" id="obs-eq-box">
+            <span></span><span></span><span></span><span></span>
+          </span>
+          <span id="obs-badge-text">ŞİMDİ ÇALIYOR</span>
+        </span>
+      </div>
+
+      <div class="obs-title" id="obs-title">Revs Media Studio</div>
+      <div class="obs-artist" id="obs-artist">Yayıncı Medya Katmanı Hazır</div>
+
+      <div class="obs-progress-wrap" id="obs-progress-wrap">
+        <div class="obs-progress-bar">
+          <div class="obs-progress-fill" id="obs-progress-fill"></div>
+        </div>
+        <div class="obs-time-row">
+          <span id="obs-time-cur">0:00</span>
+          <span id="obs-time-dur">0:00</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const isPreview = window.location.search.includes('preview=1');
+    let lastTrackName = '';
+    let popupTimer = null;
+
+    function getThemeLogoDataUri(themeId) {
+      const palettes = {
+        purple:  { c1: '#c084fc', c2: '#a855f7', c3: '#7c3aed', bg1: '#0e081a', bg2: '#1d1136' },
+        cyan:    { c1: '#67e8f9', c2: '#06b6d4', c3: '#0284c7', bg1: '#061019', bg2: '#0d2538' },
+        oled:    { c1: '#ffffff', c2: '#e2e8f0', c3: '#94a3b8', bg1: '#000000', bg2: '#141414' },
+        emerald: { c1: '#6ee7b7', c2: '#10b981', c3: '#059669', bg1: '#05120e', bg2: '#0b2920' },
+        crimson: { c1: '#fda4af', c2: '#f43f5e', c3: '#e11d48', bg1: '#18060a', bg2: '#2d0b14' },
+        sakura:  { c1: '#f9a8d4', c2: '#ec4899', c3: '#db2777', bg1: '#180816', bg2: '#2e0f29' },
+        blue:    { c1: '#93c5fd', c2: '#3b82f6', c3: '#2563eb', bg1: '#070f21', bg2: '#102145' },
+        amber:   { c1: '#fcd34d', c2: '#f59e0b', c3: '#d97706', bg1: '#160c03', bg2: '#2c1807' }
+      };
+      const p = palettes[themeId] || palettes.purple;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+        <defs>
+          <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="${p.bg1}"/>
+            <stop offset="100%" stop-color="${p.bg2}"/>
+          </linearGradient>
+          <linearGradient id="rg" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="${p.c1}"/>
+            <stop offset="50%" stop-color="${p.c2}"/>
+            <stop offset="100%" stop-color="${p.c3}"/>
+          </linearGradient>
+          <filter id="glow" x="-25%" y="-25%" width="150%" height="150%">
+            <feGaussianBlur stdDeviation="4" result="blur"/>
+            <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+          </filter>
+        </defs>
+        <rect x="6" y="6" width="108" height="108" rx="26" fill="url(#bg)" stroke="${p.c2}" stroke-width="3.5" stroke-opacity="0.75"/>
+        <path d="M 38 86 L 38 34 L 64 34 C 76 34 83 41 83 51 C 83 59 77 65 68 67 L 84 86 L 69 86 L 55 68 L 50 68 L 50 86 Z M 50 45 L 50 57 L 62 57 C 68 57 71 55 71 51 C 71 47 68 45 62 45 Z" fill="url(#rg)" filter="url(#glow)"/>
+      </svg>`;
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+
+    function formatTime(sec) {
+      if (!sec || isNaN(sec) || sec < 0) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
+    function renderObsState(st) {
+      if (!st) return;
+      const widget = document.getElementById('obs-widget');
+      const effectiveTheme = (st.obs_theme && st.obs_theme !== 'auto') ? st.obs_theme : (st.theme || 'purple');
+      document.documentElement.setAttribute('data-theme', effectiveTheme);
+      document.documentElement.setAttribute('data-obs-style', st.obs_style || 'card');
+
+      const isPlaying = (isPreview && (!st.track || !st.track.name)) ? true : Boolean(st.isPlaying);
+      widget.classList.toggle('paused', !isPlaying);
+
+      const badgeText = document.getElementById('obs-badge-text');
+      if (badgeText) {
+        badgeText.textContent = isPlaying ? 'ŞİMDİ ÇALIYOR' : 'DURAKLATILDI';
+      }
+
+      const eqBox = document.getElementById('obs-eq-box');
+      if (eqBox) {
+        eqBox.style.display = (st.obs_show_eq === false) ? 'none' : 'inline-flex';
+      }
+
+      const progWrap = document.getElementById('obs-progress-wrap');
+      if (progWrap) {
+        progWrap.style.display = (st.obs_show_progress === false) ? 'none' : 'flex';
+      }
+
+      const track = st.track;
+      const titleEl = document.getElementById('obs-title');
+      const artistEl = document.getElementById('obs-artist');
+      const coverEl = document.getElementById('obs-cover');
+
+      if (track && track.name) {
+        const cleanName = track.name.replace(/\.(mp3|mp4|flac|wav|m4a|webm|mkv)$/i, '');
+        titleEl.textContent = cleanName;
+        artistEl.textContent = track.series || track.category || 'Revs Media Studio';
+        if (track.thumb_url) {
+          if (coverEl.getAttribute('data-raw-src') !== track.thumb_url) {
+            coverEl.setAttribute('data-raw-src', track.thumb_url);
+            coverEl.src = track.thumb_url;
+          }
+        } else {
+          const logoUri = getThemeLogoDataUri(effectiveTheme);
+          coverEl.removeAttribute('data-raw-src');
+          coverEl.src = logoUri;
+        }
+      } else {
+        titleEl.textContent = isPreview ? 'Örnek Yayıncı Parçası - Synthwave' : 'Henüz medya seçilmedi';
+        artistEl.textContent = isPreview ? 'Revs Studio OBS Overlay v5.0' : 'Revs Media Studio';
+        coverEl.removeAttribute('data-raw-src');
+        coverEl.src = getThemeLogoDataUri(effectiveTheme);
+      }
+
+      const dur = st.duration || (isPreview && !track ? 215 : 0);
+      const cur = st.currentTime || (isPreview && !track ? 84 : 0);
+      const pct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
+
+      document.getElementById('obs-progress-fill').style.width = `${pct}%`;
+      document.getElementById('obs-time-cur').textContent = formatTime(cur);
+      document.getElementById('obs-time-dur').textContent = formatTime(dur);
+
+      // Gizleme kuralları (Önizleme modunda her zaman göster)
+      if (!isPreview) {
+        if (st.obs_hide_paused && (!isPlaying || !track)) {
+          widget.classList.add('hidden-overlay');
+          return;
+        }
+        if (st.obs_popup_only) {
+          const currentKey = track ? track.name : '';
+          if (currentKey && currentKey !== lastTrackName && isPlaying) {
+            lastTrackName = currentKey;
+            widget.classList.remove('hidden-overlay');
+            clearTimeout(popupTimer);
+            popupTimer = setTimeout(() => {
+              widget.classList.add('hidden-overlay');
+            }, 8000);
+          } else if (!currentKey || !isPlaying) {
+            widget.classList.add('hidden-overlay');
+          }
+          return;
+        }
+      }
+      widget.classList.remove('hidden-overlay');
+    }
+
+    function getRevsToken() {
+      if (window.__REVS_TOKEN__) return window.__REVS_TOKEN__;
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        return sp.get('token') || sp.get('session_token') || sp.get('revs_token') || '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function pollObsState() {
+      if (isPreview && document.hidden) return;
+      // 1. Portsuz Yerel Dosya Modu (file:// protokolünde <script src="obs_canli_veri.js"> ile CORS engeli olmadan okur)
+      if (window.location.protocol === 'file:') {
+        const oldScript = document.getElementById('revs-local-obs-script');
+        if (oldScript) oldScript.remove();
+        const s = document.createElement('script');
+        s.id = 'revs-local-obs-script';
+        s.src = 'obs_canli_veri.js?t=' + Date.now();
+        s.onload = () => {
+          if (window.__REVS_OBS_STATE__) {
+            renderObsState(window.__REVS_OBS_STATE__);
+          }
+        };
+        document.body.appendChild(s);
+        return;
+      }
+      // 2. Yerel 127.0.0.1 Loopback Modu (Oturum tokeni korumalı)
+      const tok = getRevsToken();
+      const obsStateUrl = tok ? `/api/obs_state?token=${encodeURIComponent(tok)}` : '/api/obs_state';
+      const obsHeaders = tok ? { 'X-Revs-Token': tok } : {};
+      fetch(obsStateUrl, { headers: obsHeaders, cache: 'no-store' })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => { if (data) renderObsState(data); })
+        .catch(() => {});
+    }
+
+    // İlk yükleme ve periyodik senkronizasyon
+    document.getElementById('obs-cover').src = getThemeLogoDataUri('purple');
+    pollObsState();
+    setInterval(pollObsState, 400);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) pollObsState();
+    });
+  </script>
+</body>
+</html>
