@@ -343,7 +343,7 @@ def ensure_yt_dlp():
 # ==================== UYGULAMA KİMLİĞİ & MERKEZİ KLASÖR MİMARİSİ ====================
 APP_ID = "revs_media_studio"
 APP_NAME = "Revs Media Studio"
-APP_VERSION = "5.0.0"
+APP_VERSION = "5.0.1"
 
 USER_PROFILE = os.environ.get("USERPROFILE", os.path.expanduser("~"))
 LEGACY_TYPO_DIR = os.path.join(USER_PROFILE, "Revs_Vi_Libary")

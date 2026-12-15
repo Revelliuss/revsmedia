@@ -7,7 +7,7 @@
 ; =============================================================================
 
 #define MyAppName "Revs Media Studio"
-#define MyAppVersion "5.0.0"
+#define MyAppVersion "5.0.1"
 #define MyAppPublisher "Revs Studio"
 #define MyAppExeName "Revs_Media_Studio.exe"
 #define MyAppId "{{8E4A6F12-9B3C-4D7E-A512-7C8F9012B401}"
