@@ -30,6 +30,8 @@ import ssl
 import secrets
 import random
 import hashlib
+import atexit
+import signal
 
 # Başka bilgisayarlarda, Türkçe kullanıcı adlı Windows PC'lerde ve EXE modunda oluşabilen SSL hatasını kökten engeller
 try:
@@ -60,7 +62,91 @@ else:
 
 # Windows arkada siyah cmd penceresi açılmasını tamamen engelleyen bayrak (0x08000000 = CREATE_NO_WINDOW)
 WIN_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+_SHUTTING_DOWN = False
+_SHUTDOWN_LOCK = threading.Lock()
+_EXIT_WATCHDOG_TIMER = None
+_TRAY_ICON = None
 _ACTIVE_SUBPROCESSES = set()
+_ACTIVE_SUBPROCESSES_LOCK = threading.Lock()
+
+
+def _register_subprocess(proc):
+    if proc is None:
+        return
+    with _ACTIVE_SUBPROCESSES_LOCK:
+        _ACTIVE_SUBPROCESSES.add(proc)
+
+
+def _unregister_subprocess(proc):
+    if proc is None:
+        return
+    with _ACTIVE_SUBPROCESSES_LOCK:
+        _ACTIVE_SUBPROCESSES.discard(proc)
+
+
+def _terminate_all_subprocesses(timeout=0.7):
+    """
+    Takip edilen tüm alt süreçleri (ffmpeg, ffprobe, yt-dlp vb.) önce terminate(),
+    kısa bekleme ardından kill() (ve Windows'ta çocuk ağaç temizliği) ile sonlandırır.
+    """
+    with _ACTIVE_SUBPROCESSES_LOCK:
+        procs = list(_ACTIVE_SUBPROCESSES)
+
+    alive = []
+    for proc in procs:
+        try:
+            if proc.poll() is None:
+                proc.terminate()
+                alive.append(proc)
+        except Exception:
+            pass
+
+    if alive and timeout > 0:
+        deadline = time.time() + float(timeout)
+        while alive and time.time() < deadline:
+            still = []
+            for proc in alive:
+                try:
+                    if proc.poll() is None:
+                        still.append(proc)
+                except Exception:
+                    pass
+            alive = still
+            if alive:
+                time.sleep(0.05)
+
+    for proc in alive:
+        try:
+            if proc.poll() is None:
+                proc.kill()
+        except Exception:
+            pass
+        if sys.platform == "win32":
+            try:
+                pid = getattr(proc, "pid", None)
+                if pid and proc.poll() is None:
+                    subprocess.run(
+                        ["taskkill", "/F", "/T", "/PID", str(pid)],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=1.5,
+                        creationflags=WIN_NO_WINDOW
+                    )
+            except Exception:
+                pass
+        try:
+            proc.wait(timeout=0.2)
+        except Exception:
+            pass
+
+    with _ACTIVE_SUBPROCESSES_LOCK:
+        for proc in procs:
+            try:
+                if proc.poll() is not None:
+                    _ACTIVE_SUBPROCESSES.discard(proc)
+            except Exception:
+                _ACTIVE_SUBPROCESSES.discard(proc)
+
 
 def silent_run(cmd_args, **kwargs):
     if sys.platform == "win32":
@@ -73,7 +159,7 @@ def silent_run(cmd_args, **kwargs):
         kwargs["stdout"] = subprocess.PIPE
         kwargs["stderr"] = subprocess.PIPE
     proc = subprocess.Popen(cmd_args, **kwargs)
-    _ACTIVE_SUBPROCESSES.add(proc)
+    _register_subprocess(proc)
     try:
         stdout_data, stderr_data = proc.communicate(input=input_data, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -86,7 +172,7 @@ def silent_run(cmd_args, **kwargs):
         except Exception: pass
         raise
     finally:
-        _ACTIVE_SUBPROCESSES.discard(proc)
+        _unregister_subprocess(proc)
     ret = subprocess.CompletedProcess(cmd_args, proc.returncode, stdout_data, stderr_data)
     if check and ret.returncode != 0:
         raise subprocess.CalledProcessError(ret.returncode, cmd_args, output=stdout_data, stderr=stderr_data)
@@ -96,7 +182,7 @@ def silent_popen(*args, **kwargs):
     if sys.platform == "win32":
         kwargs["creationflags"] = kwargs.get("creationflags", 0) | WIN_NO_WINDOW
     proc = subprocess.Popen(*args, **kwargs)
-    _ACTIVE_SUBPROCESSES.add(proc)
+    _register_subprocess(proc)
     return proc
 
 def format_speed_mbps(bytes_per_sec):
@@ -343,7 +429,7 @@ def ensure_yt_dlp():
 # ==================== UYGULAMA KİMLİĞİ & MERKEZİ KLASÖR MİMARİSİ ====================
 APP_ID = "revs_media_studio"
 APP_NAME = "Revs Media Studio"
-APP_VERSION = "5.0.1"
+APP_VERSION = "5.0.3"
 
 USER_PROFILE = os.environ.get("USERPROFILE", os.path.expanduser("~"))
 LEGACY_TYPO_DIR = os.path.join(USER_PROFILE, "Revs_Vi_Libary")
@@ -1638,38 +1724,98 @@ class LocalStreamingServerHandler(http.server.BaseHTTPRequestHandler):
                 else:
                     up_headers["Range"] = range_hdr
 
-            candidate_urls = [direct_url]
-            if stream_info and isinstance(stream_info.get("fallback_urls"), list):
+            candidate_entries = [{"url": direct_url, "headers": dict(up_headers), "mime": stream_info.get("mime")}]
+            if stream_info and isinstance(stream_info.get("fallback_entries"), list):
+                for fe in stream_info["fallback_entries"]:
+                    if isinstance(fe, dict) and fe.get("url") and not any(c["url"] == fe["url"] for c in candidate_entries):
+                        f_hdrs = dict(fe.get("headers") or up_headers)
+                        if "Range" in up_headers:
+                            f_hdrs["Range"] = up_headers["Range"]
+                        candidate_entries.append({
+                            "url": fe["url"],
+                            "headers": f_hdrs,
+                            "mime": fe.get("mime") or stream_info.get("mime")
+                        })
+            elif stream_info and isinstance(stream_info.get("fallback_urls"), list):
                 for fu in stream_info["fallback_urls"]:
-                    if fu and fu not in candidate_urls:
-                        candidate_urls.append(fu)
+                    if fu and not any(c["url"] == fu for c in candidate_entries):
+                        candidate_entries.append({"url": fu, "headers": dict(up_headers), "mime": stream_info.get("mime")})
 
-            up_resp = None
-            last_http_err = None
-            last_net_err = None
-            for cand_idx, cand_u in enumerate(candidate_urls):
+            def _try_open_candidates(entries_list):
+                _resp = None
+                _active_entry = None
+                _last_http = None
+                _last_net = None
+                for c_idx, c_entry in enumerate(entries_list):
+                    c_u = c_entry["url"]
+                    try:
+                        c_hdrs = dict(c_entry.get("headers") or up_headers)
+                        if "User-Agent" not in c_hdrs:
+                            c_hdrs["User-Agent"] = up_headers.get("User-Agent")
+                        c_hdrs["Connection"] = "keep-alive"
+                        if "Range" in up_headers and "Range" not in c_hdrs:
+                            c_hdrs["Range"] = up_headers["Range"]
+                        if "googlevideo.com" in str(c_u):
+                            for hk in ("Referer", "Origin", "Cookie", "referer", "origin", "cookie"):
+                                c_hdrs.pop(hk, None)
+                        req = urllib.request.Request(c_u, headers=c_hdrs, method="HEAD" if not send_body else "GET")
+                        _resp = urllib.request.urlopen(req, timeout=15, context=_GLOBAL_STREAM_SSL_CTX)
+                        _active_entry = c_entry
+                        if c_u != direct_url:
+                            stream_info["direct_url"] = c_u
+                            if c_entry.get("mime"):
+                                stream_info["mime"] = c_entry["mime"]
+                        break
+                    except urllib.error.HTTPError as he:
+                        _last_http = he
+                        if he.code in (403, 404, 410, 416, 429, 500, 502, 503) and (c_idx + 1 < len(entries_list)):
+                            continue
+                        break
+                    except Exception as e_net:
+                        _last_net = e_net
+                        if c_idx + 1 < len(entries_list):
+                            continue
+                        break
+                return _resp, _active_entry, _last_http, _last_net
+
+            up_resp, active_entry, last_http_err, last_net_err = _try_open_candidates(candidate_entries)
+
+            # Otomatik 403/410 URL Yenileme: tüm adaylar 403/410 döndüyse güncel yt-dlp istemcisiyle taze URL çekip 1 kez yeniden dene
+            if (
+                not up_resp
+                and last_http_err is not None
+                and last_http_err.code in (403, 410)
+                and stream_info
+                and stream_info.get("source_url")
+                and _APP_API_REF is not None
+                and (time.time() - float(stream_info.get("last_refresh_ts") or 0)) > 10.0
+                and not _SHUTTING_DOWN
+            ):
+                stream_info["last_refresh_ts"] = time.time()
                 try:
-                    cand_headers = dict(up_headers)
-                    if "googlevideo.com" in str(cand_u):
-                        cand_headers.pop("Referer", None)
-                        cand_headers.pop("Origin", None)
-                        cand_headers.pop("referer", None)
-                        cand_headers.pop("origin", None)
-                    req = urllib.request.Request(cand_u, headers=cand_headers, method="HEAD" if not send_body else "GET")
-                    up_resp = urllib.request.urlopen(req, timeout=15, context=_GLOBAL_STREAM_SSL_CTX)
-                    if cand_u != direct_url:
-                        stream_info["direct_url"] = cand_u
-                    break
-                except urllib.error.HTTPError as he:
-                    last_http_err = he
-                    if he.code in (403, 404, 410, 416, 429, 500, 502, 503) and (cand_idx + 1 < len(candidate_urls)):
-                        continue
-                    break
-                except Exception as e_net:
-                    last_net_err = e_net
-                    if cand_idx + 1 < len(candidate_urls):
-                        continue
-                    break
+                    ref_mode = stream_info.get("mode") or ("audio" if str(stream_info.get("mime") or "").startswith("audio/") else "video")
+                    ref_res = _APP_API_REF.resolve_stream_media(
+                        stream_info["source_url"],
+                        mode=ref_mode,
+                        force_refresh=True
+                    )
+                    if ref_res and ref_res.get("success") and ref_res.get("item"):
+                        ref_it = ref_res["item"]
+                        fresh_u = ref_it.get("direct_url") or ""
+                        if fresh_u and fresh_u.startswith(("http://", "https://")):
+                            fresh_hdrs = dict(ref_it.get("audio_headers") or ref_it.get("video_headers") or up_headers)
+                            if "Range" in up_headers:
+                                fresh_hdrs["Range"] = up_headers["Range"]
+                            fresh_mime = ref_it.get("mime") or stream_info.get("mime")
+                            stream_info["direct_url"] = fresh_u
+                            stream_info["headers"] = dict(fresh_hdrs)
+                            if fresh_mime:
+                                stream_info["mime"] = fresh_mime
+                            up_resp, active_entry, last_http_err, last_net_err = _try_open_candidates([
+                                {"url": fresh_u, "headers": fresh_hdrs, "mime": fresh_mime}
+                            ])
+                except Exception as e_ref:
+                    print(f"[Revs-Warn] /yt_stream 403 otomatik yenileme hatası: {e_ref}")
 
             if not up_resp:
                 if last_http_err is not None:
@@ -1690,11 +1836,14 @@ class LocalStreamingServerHandler(http.server.BaseHTTPRequestHandler):
             try:
                 with up_resp:
                     status_code = getattr(up_resp, "status", None) or up_resp.getcode() or (206 if range_hdr else 200)
-                    req_mime = stream_info.get("mime")
-                    if req_mime and str(req_mime).startswith("audio/"):
+                    req_mime = (active_entry.get("mime") if active_entry else None) or stream_info.get("mime")
+                    up_ctype = str(up_resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                    if up_ctype in ("audio/mp4", "audio/webm", "audio/mpeg", "audio/ogg", "audio/aac", "audio/flac", "audio/wav", "video/mp4", "video/webm"):
+                        c_type = up_ctype
+                    elif req_mime and str(req_mime).startswith(("audio/", "video/")):
                         c_type = req_mime
                     else:
-                        c_type = up_resp.headers.get("Content-Type") or req_mime or "video/mp4"
+                        c_type = up_ctype or req_mime or "video/mp4"
                     c_len = up_resp.headers.get("Content-Length")
                     c_range = up_resp.headers.get("Content-Range")
                     acc_ranges = up_resp.headers.get("Accept-Ranges") or "bytes"
@@ -1723,7 +1872,7 @@ class LocalStreamingServerHandler(http.server.BaseHTTPRequestHandler):
 
                     if send_body:
                         chunk_sz = 256 * 1024
-                        while True:
+                        while not _SHUTTING_DOWN:
                             chunk = up_resp.read(chunk_sz)
                             if not chunk:
                                 break
@@ -1863,6 +2012,26 @@ class ThreadedServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 _LOCAL_HTTP_SERVER = None
 
+
+def _stop_local_server(timeout=0.7):
+    """Yerel HTTP/OBS sunucusunu kısa zaman aşımıyla kapatır (shutdown + server_close)."""
+    global _LOCAL_HTTP_SERVER
+    srv = _LOCAL_HTTP_SERVER
+    _LOCAL_HTTP_SERVER = None
+    if srv is None:
+        return False
+    try:
+        t_sd = threading.Thread(target=srv.shutdown, daemon=True)
+        t_sd.start()
+        t_sd.join(timeout=timeout)
+    except Exception:
+        pass
+    try:
+        srv.server_close()
+    except Exception:
+        pass
+    return True
+
 def _is_port_in_use(port):
     if port == 0:
         return False
@@ -1910,24 +2079,64 @@ class DiscordRPCManager:
         self._daemon_started = False
 
     def start_auto_daemon(self):
-        if self._daemon_started:
+        if self._daemon_started or _SHUTTING_DOWN:
             return
         self._daemon_started = True
 
         def _loop():
-            while self.running:
+            while self.running and not _SHUTTING_DOWN:
                 if not self.connected:
                     if self.connect():
+                        if _SHUTTING_DOWN or not self.running:
+                            self.disconnect()
+                            break
                         if self.last_activity:
                             self._push_activity(self.last_activity)
                         else:
                             self.update_presence("Revs Media Studio", "Kütüphanede Geziniyor")
-                time.sleep(5)
+                for _ in range(10):
+                    if not self.running or _SHUTTING_DOWN:
+                        return
+                    time.sleep(0.5)
 
         threading.Thread(target=_loop, daemon=True).start()
 
-    def connect(self, target_client_id=None):
+    def disconnect(self):
+        """Discord RPC etkinliğini temizler, IPC bağlantısını keser ve yeniden bağlanmayı kalıcı olarak durdurur."""
+        self.running = False
         with self._lock:
+            pipe_obj = self.pipe
+            was_connected = self.connected
+            self.connected = False
+            self.pipe = None
+            if pipe_obj is not None:
+                if was_connected:
+                    try:
+                        clear_payload = {
+                            "cmd": "SET_ACTIVITY",
+                            "args": {"pid": os.getpid(), "activity": None},
+                            "nonce": f"clear-{time.time()}"
+                        }
+                        data = json.dumps(clear_payload).encode("utf-8")
+                        hdr = struct.pack("<II", 1, len(data))
+                        if hasattr(pipe_obj, "write"):
+                            pipe_obj.write(hdr + data)
+                            pipe_obj.flush()
+                        elif hasattr(pipe_obj, "sendall"):
+                            pipe_obj.sendall(hdr + data)
+                    except Exception:
+                        pass
+                try:
+                    pipe_obj.close()
+                except Exception:
+                    pass
+
+    def connect(self, target_client_id=None):
+        if not self.running or _SHUTTING_DOWN:
+            return False
+        with self._lock:
+            if not self.running or _SHUTTING_DOWN:
+                return False
             if target_client_id:
                 self.client_id = str(target_client_id).strip()
 
@@ -1999,6 +2208,8 @@ class DiscordRPCManager:
         return op, length, json.loads(data.decode("utf-8"))
 
     def update_presence(self, details, state=None, **kwargs):
+        if not self.running or _SHUTTING_DOWN:
+            return
         act = {
             "details": details,
             "state": state,
@@ -2007,14 +2218,18 @@ class DiscordRPCManager:
         }
         self.last_activity = act
         def _bg():
+            if not self.running or _SHUTTING_DOWN:
+                return
             if not self.connected:
                 if not self.connect():
                     return
+            if not self.running or _SHUTTING_DOWN:
+                return
             self._push_activity(self.last_activity)
         threading.Thread(target=_bg, daemon=True).start()
 
     def _push_activity(self, act):
-        if not act or not self.connected:
+        if not act or not self.connected or not self.running or _SHUTTING_DOWN:
             return
 
         activity = {
@@ -6106,7 +6321,7 @@ class AppApi:
             print(f"[Revs-Warn] _direct_social_download_fallback hatası: {e_soc}")
             return None
 
-    def resolve_stream_media(self, url_or_query, mode="video", title_hint="", channel_hint="", thumb_hint="", preferred_quality="1080p"):
+    def resolve_stream_media(self, url_or_query, mode="video", title_hint="", channel_hint="", thumb_hint="", preferred_quality="1080p", force_refresh=False):
         """
         Videolari veya muzikleri bilgisayara indirmeden dogrudan uygulama ici Sinema Oynaticisinda
         (1080p Full HD / 1440p 2K / 2160p 4K + Kalite Secici + 10-Bant Ekolayzer + Subwoofer destekli)
@@ -6132,7 +6347,7 @@ class AppApi:
         with url_lock:
             now = time.time()
             cache_key = (target, mode)
-            cached = _STREAM_RESOLVE_CACHE.get(cache_key)
+            cached = None if force_refresh else _STREAM_RESOLVE_CACHE.get(cache_key)
             if cached and (now - cached["ts"] < 1200):
                 item_copy = dict(cached["item"])
                 # Eğer önbellekteki video kalitesi düşükse (720p/1080p içermiyorsa) önbelleği yok say ve yeniden yüksek kalite çöz
@@ -6387,8 +6602,32 @@ class AppApi:
                 'ignoreconfig': True
             }
 
-            # 1. AŞAMA: Video modunda öncelikle yt-dlp ile n-parametre ve cipher çözümlü 1080p/2K/4K akışları çek
-            if mode == "video":
+            # Twitter / X (x.com / twitter.com) için 0.3sn Süper Hızlı Doğrudan Çözümleme
+            if "twitter.com" in str(target) or "x.com" in str(target):
+                tw_info = resolve_twitter_media(target)
+                if tw_info and tw_info.get("formats"):
+                    info = tw_info
+
+            def _has_playable_audio_fmt(inf_obj):
+                if not isinstance(inf_obj, dict):
+                    return False
+                for f_it in (inf_obj.get("formats") or []):
+                    if not f_it.get("url"):
+                        continue
+                    proto = str(f_it.get("protocol") or "").lower()
+                    if proto not in ("https", "http", "") or str(f_it.get("url")).endswith(".m3u8"):
+                        continue
+                    ac = str(f_it.get("acodec") or "").lower()
+                    if ac in ("", "none"):
+                        continue
+                    if any(bad in ac for bad in ("iamf", "ac-3", "ec-3", "eac3", "dtse", "dts")):
+                        continue
+                    return True
+                return False
+
+            # 1. AŞAMA: Hem Video hem Audio modunda 1. öncelik olarak yt-dlp (JS cipher / n-parametre çözümlü) kullan.
+            # (Raw InnerTube ANDROID_VR URL'leri googlevideo.com'da 403 Forbidden döndüğü için yalnızca son çare olarak kullanılır.)
+            if not isinstance(info, dict) or not info.get("formats"):
                 try:
                     warm_ydl = self._get_warm_stream_ydl()
                     with self._warm_stream_lock:
@@ -6397,48 +6636,38 @@ class AppApi:
                     err = str(e_warm)
                     self._warm_stream_ydl_inst = None
 
-                has_1080p = isinstance(info, dict) and any((f.get("height") or 0) >= 1080 for f in (info.get("formats") or []))
-                if not has_1080p:
-                    # Sıcak örnekte 1080p+ yoksa çoklu istemci robust motor ile 1080p/2K/4K DASH formatlarını kesin çek
-                    robust_info, err = self._run_ydl_robust(fallback_opts, target, download=False)
-                    if robust_info and robust_info.get("formats"):
+            # 2. AŞAMA: Format bulunamadıysa, audio modunda çalınabilir ses yoksa veya video modunda 1080p yoksa robust yt-dlp fallback çalıştır
+            needs_robust = (
+                not isinstance(info, dict)
+                or not info.get("formats")
+                or (mode == "audio" and not _has_playable_audio_fmt(info))
+                or (mode == "video" and not any((f.get("height") or 0) >= 1080 for f in info.get("formats", [])))
+            )
+            if needs_robust:
+                robust_info, r_err = self._run_ydl_robust(fallback_opts, target, download=False)
+                if robust_info and robust_info.get("formats"):
+                    if mode == "audio":
+                        if _has_playable_audio_fmt(robust_info) or not _has_playable_audio_fmt(info):
+                            info = robust_info
+                    else:
                         info = robust_info
+                elif r_err and not err:
+                    err = r_err
 
-            # Audio modunda veya yt-dlp henüz sonuç vermediyse InnerTube API kontrolü
-            if not isinstance(info, dict) or not info.get("formats"):
+            # 3. AŞAMA (Son Çare): yt-dlp hiç geçerli format döndüremezse InnerTube API yedeğini dene
+            if not isinstance(info, dict) or not info.get("formats") or (mode == "audio" and not _has_playable_audio_fmt(info)):
                 m_vid_check = re.search(r'(?:v=|youtu\.be/|/shorts/|/embed/|^)([a-zA-Z0-9_-]{11})(?:[&?]|$)', target)
                 vid_cand = m_vid_check.group(1) if m_vid_check else ""
                 if vid_cand and ("youtube.com" in target or "youtu.be" in target or not target.startswith("http")):
                     it_info = self._direct_innertube_extract(vid_cand)
                     if it_info and it_info.get("formats"):
-                        if mode == "audio":
+                        if not isinstance(info, dict) or not info.get("formats"):
                             info = it_info
-                        elif any((f.get("height") or 0) >= 1080 for f in it_info["formats"]):
-                            info = it_info
-
-            # Twitter / X (x.com / twitter.com) için 0.3sn Süper Hızlı Doğrudan Çözümleme
-            if not info and ("twitter.com" in str(target) or "x.com" in str(target)):
-                tw_info = resolve_twitter_media(target)
-                if tw_info and tw_info.get("formats"):
-                    info = tw_info
-
-            # 2. AŞAMA: Format bulunamadıysa veya video modunda hala 1080p format yoksa ZORUNLU robust fallback çalıştır
-            needs_robust = (
-                not isinstance(info, dict)
-                or not info.get("formats")
-                or (mode == "video" and not any((f.get("height") or 0) >= 1080 for f in info.get("formats", [])))
-            )
-            if needs_robust:
-                robust_info, err = self._run_ydl_robust(fallback_opts, target, download=False)
-                if robust_info and robust_info.get("formats"):
-                    info = robust_info
-
-            # Eğer InnerTube'dan kaliteli ses formatı elde edilmişse ve yt-dlp formatlarında eksikse birleştir
-            if it_info and it_info.get("formats") and isinstance(info, dict) and info.get("formats"):
-                existing_urls = {f.get("url") for f in info["formats"] if f.get("url")}
-                for it_f in it_info["formats"]:
-                    if it_f.get("url") and it_f["url"] not in existing_urls:
-                        info["formats"].append(it_f)
+                        elif mode == "audio" and not _has_playable_audio_fmt(info):
+                            existing_urls = {f.get("url") for f in info["formats"] if f.get("url")}
+                            for it_f in it_info["formats"]:
+                                if it_f.get("url") and it_f["url"] not in existing_urls:
+                                    info["formats"].append(it_f)
 
             vid_id = ""
             title = title_hint or ""
@@ -6481,11 +6710,14 @@ class AppApi:
                     if _STREAM_PROXY_MAP[k].get("ts", 0) < cutoff:
                         _STREAM_PROXY_MAP.pop(k, None)
 
-            def _register_proxy(u_str, hdrs, mime_s, fsize=None, suffix="main", fallbacks=None):
+            def _register_proxy(u_str, hdrs, mime_s, fsize=None, suffix="main", fallbacks=None, fallback_entries=None):
                 tok = f"{vid_id}_{suffix}_{int(now * 1000) % 1000000}"
                 _STREAM_PROXY_MAP[tok] = {
                     "direct_url": u_str,
+                    "source_url": target,
+                    "mode": "audio" if "audio" in str(suffix).lower() else "video",
                     "fallback_urls": [fb for fb in (fallbacks or []) if fb and fb != u_str],
+                    "fallback_entries": [fe for fe in (fallback_entries or []) if isinstance(fe, dict) and fe.get("url") and fe["url"] != u_str],
                     "headers": dict(hdrs or base_headers),
                     "mime": mime_s,
                     "filesize": fsize,
@@ -6526,13 +6758,42 @@ class AppApi:
             best_audio_proxy_url = ""
             best_audio_direct_url = ""
 
-            # Öncelik 1: Doğrudan HTTP/HTTPS ses formatları (m4a itag 140 ve webm/opus itag 251 öncelikli)
-            audio_candidates = [
+            def _guess_audio_mime(f_item):
+                ext = str(f_item.get("ext") or "").lower()
+                ac = str(f_item.get("acodec") or "").lower()
+                vc = str(f_item.get("vcodec") or "").lower()
+                is_aud_only = vc in ("", "none")
+                if ext == "mp3" or "mp3" in ac:
+                    return "audio/mpeg"
+                if ext in ("m4a", "aac") or (ext == "mp4" and is_aud_only):
+                    return "audio/mp4"
+                if ext == "webm" and is_aud_only:
+                    return "audio/webm"
+                if ext in ("ogg", "oga", "opus"):
+                    return "audio/ogg"
+                if ext == "flac":
+                    return "audio/flac"
+                if ext == "wav":
+                    return "audio/wav"
+                if ext == "webm":
+                    return "video/webm"
+                return "video/mp4"
+
+            def _is_unsupported_browser_audio(f_item):
+                ac = str(f_item.get("acodec") or "").lower()
+                return any(bad in ac for bad in ("iamf", "ac-3", "ec-3", "eac3", "dtse", "dts"))
+
+            # Öncelik 1: Doğrudan HTTP/HTTPS ses formatları
+            # (WebView2 uyumlu sıralama: bestaudio[ext=m4a] > bestaudio[acodec^=mp4a] > mp3 > bestaudio[acodec=opus] > bestaudio)
+            raw_audio_candidates = [
                 f for f in http_formats
                 if f.get("acodec") not in (None, "none")
-                or f.get("ext") in ("m4a", "mp3", "aac", "opus", "ogg", "flac")
+                or f.get("ext") in ("m4a", "mp3", "aac", "opus", "ogg", "flac", "wav")
                 or (f.get("vcodec") is None and f.get("ext") in ("mp4", "webm"))
             ]
+            # Tarayıcıların çözemediği iamf/ac-3/ec-3 akışlarını standart format varken dışla
+            compat_audio_candidates = [f for f in raw_audio_candidates if not _is_unsupported_browser_audio(f)]
+            audio_candidates = compat_audio_candidates if compat_audio_candidates else raw_audio_candidates
             if not audio_candidates:
                 # Progressive MP4 formatlarını ses kaynağı olarak yedekle
                 audio_candidates = [
@@ -6545,31 +6806,52 @@ class AppApi:
                 ext = (x.get("ext") or "").lower()
                 acodec = str(x.get("acodec") or "").lower()
                 is_audio_only = 1 if x.get("vcodec") in (None, "none") else 0
-                if fid == "140" or (ext == "m4a" and is_audio_only):
+                ch = int(x.get("audio_channels") or 2)
+                is_stereo_pref = 1 if ch <= 2 else 0
+                if is_audio_only and ext == "m4a" and (acodec.startswith("mp4a") or fid in ("140", "141", "258", "139")):
+                    prio = 5
+                elif is_audio_only and acodec.startswith("mp4a"):
                     prio = 4
-                elif fid == "251" or (ext == "webm" and "opus" in acodec and is_audio_only):
+                elif is_audio_only and (ext == "mp3" or "mp3" in acodec):
                     prio = 3
-                elif is_audio_only and (ext in ("m4a", "mp3", "aac", "opus") or "mp4a" in acodec):
+                elif is_audio_only and (acodec == "opus" or "opus" in acodec or (ext == "webm" and fid in ("251", "250", "249"))):
                     prio = 2
-                elif is_audio_only:
+                elif is_audio_only and ext in ("m4a", "aac", "webm", "ogg", "flac", "wav"):
                     prio = 1
                 else:
                     prio = 0
                 abr_val = float(x.get("abr") or x.get("tbr") or 0)
-                return (prio, is_audio_only, abr_val)
+                return (prio, is_audio_only, is_stereo_pref, abr_val)
 
+            best_audio_mime = "audio/mp4"
             if audio_candidates:
                 audio_candidates.sort(key=_rank_audio)
                 best_audio_fmt = audio_candidates[-1]
                 best_audio_direct_url = best_audio_fmt["url"]
-                aud_mime = "audio/webm" if best_audio_fmt.get("ext") == "webm" else "audio/mp4"
+                aud_mime = _guess_audio_mime(best_audio_fmt)
+                best_audio_mime = aud_mime
                 aud_size = best_audio_fmt.get("filesize") or best_audio_fmt.get("filesize_approx")
-                
-                aud_fallbacks = [f["url"] for f in reversed(audio_candidates[:-1]) if f.get("url")]
+
+                aud_fallbacks = []
+                aud_fallback_entries = []
+                for fb_f in reversed(audio_candidates[:-1]):
+                    fb_u = fb_f.get("url")
+                    if fb_u and fb_u != best_audio_direct_url and fb_u not in aud_fallbacks:
+                        aud_fallbacks.append(fb_u)
+                        aud_fallback_entries.append({
+                            "url": fb_u,
+                            "headers": dict(fb_f.get("http_headers") or base_headers),
+                            "mime": _guess_audio_mime(fb_f)
+                        })
                 if hls_formats:
                     for hf in hls_formats:
                         if hf.get("url") and hf["url"] not in aud_fallbacks:
                             aud_fallbacks.append(hf["url"])
+                            aud_fallback_entries.append({
+                                "url": hf["url"],
+                                "headers": dict(hf.get("http_headers") or base_headers),
+                                "mime": "application/vnd.apple.mpegurl"
+                            })
 
                 best_audio_proxy_url = _register_proxy(
                     best_audio_direct_url,
@@ -6577,7 +6859,8 @@ class AppApi:
                     aud_mime,
                     aud_size,
                     "audio_hq",
-                    fallbacks=aud_fallbacks
+                    fallbacks=aud_fallbacks,
+                    fallback_entries=aud_fallback_entries
                 )
             elif hls_formats:
                 # Öncelik 2: Doğrudan ses formatı yoksa HLS ses akışı
@@ -6988,15 +7271,23 @@ class AppApi:
             aud_final_direct = best_audio_direct_url or (selected_q["direct_url"] if selected_q else "")
             if aud_final_proxy:
                 is_aud_hls = bool(".m3u8" in str(aud_final_direct).lower() or ".m3u8" in str(aud_final_proxy).lower())
+                aud_hdrs = dict((best_audio_fmt.get("http_headers") if best_audio_fmt else None) or base_headers)
+                aud_ext = (best_audio_fmt.get("ext") if best_audio_fmt else (selected_q.get("ext") if selected_q else "m4a")) or "m4a"
+                aud_codec = (best_audio_fmt.get("acodec") if best_audio_fmt else "") or ""
                 audio_item_obj = {
                     "name": title,
                     "path": f"stream://{vid_id}",
                     "remote_url": target,
                     "source_url": target,
                     "direct_url": aud_final_direct,
+                    "direct_audio_url": aud_final_direct,
+                    "audio_headers": aud_hdrs,
                     "url": aud_final_proxy,
-                    "stream_audio_url": "",
+                    "stream_audio_url": aud_final_proxy,
                     "audio_url": aud_final_proxy,
+                    "mime": best_audio_mime if best_audio_proxy_url else "video/mp4",
+                    "ext": aud_ext,
+                    "acodec": aud_codec,
                     "has_embedded_audio": True,
                     "has_audio": True,
                     "needs_audio": False,
@@ -7008,7 +7299,7 @@ class AppApi:
                     "type": "audio",
                     "is_stream": True,
                     "is_hls": is_aud_hls,
-                    "is_video_container": True,
+                    "is_video_container": False,
                     "category": "Müzik",
                     "series": channel,
                     "channel": channel,
@@ -8789,7 +9080,7 @@ class AppApi:
         return True
 
     def _queue_worker_loop(self):
-        while True:
+        while not _SHUTTING_DOWN:
             if not self._is_queue_running:
                 time.sleep(0.4)
                 continue
@@ -9337,6 +9628,7 @@ class AppApi:
                     errors="replace",
                     creationflags=cflags
                 )
+                _register_subprocess(proc)
 
                 stderr_tail = []
                 def _drain_stderr():
@@ -9375,46 +9667,52 @@ class AppApi:
                         prev_size = cur_bytes
                         prev_size_t = now_t
 
-                for raw_l in proc.stdout:
-                    if task.get("_cancelled"):
-                        try: proc.terminate()
-                        except Exception: pass
-                        break
-                    line = raw_l.strip()
-                    if not line:
-                        if time.time() - last_activity > 25 and not (os.path.isfile(target_mp4) and os.path.getsize(target_mp4) > 1000):
+                try:
+                    for raw_l in proc.stdout:
+                        if task.get("_cancelled") or _SHUTTING_DOWN:
                             try: proc.terminate()
                             except Exception: pass
                             break
-                        continue
-                    last_activity = time.time()
-                    if line.startswith("total_size="):
-                        val_s = line.split("=", 1)[1].strip()
-                        if val_s and val_s != "N/A":
-                            try:
-                                _update_ffmpeg_mbps(int(val_s))
-                            except Exception:
+                        line = raw_l.strip()
+                        if not line:
+                            if time.time() - last_activity > 25 and not (os.path.isfile(target_mp4) and os.path.getsize(target_mp4) > 1000):
+                                try: proc.terminate()
+                                except Exception: pass
+                                break
+                            continue
+                        last_activity = time.time()
+                        if line.startswith("total_size="):
+                            val_s = line.split("=", 1)[1].strip()
+                            if val_s and val_s != "N/A":
+                                try:
+                                    _update_ffmpeg_mbps(int(val_s))
+                                except Exception:
+                                    _update_ffmpeg_mbps(0)
+                            else:
                                 _update_ffmpeg_mbps(0)
-                        else:
+                        elif line.startswith("out_time_us="):
+                            try:
+                                us = float(line.split("=")[1])
+                                sec = us / 1_000_000.0
+                                task["progress"] = min(0.99, max(0.01, sec / float(total_dur)))
+                            except Exception:
+                                pass
                             _update_ffmpeg_mbps(0)
-                    elif line.startswith("out_time_us="):
-                        try:
-                            us = float(line.split("=")[1])
-                            sec = us / 1_000_000.0
-                            task["progress"] = min(0.99, max(0.01, sec / float(total_dur)))
-                        except Exception:
-                            pass
-                        _update_ffmpeg_mbps(0)
-                    elif line.startswith("out_time="):
-                        m_time = re.search(r'out_time=(\d+):(\d+):([\d.]+)', line)
-                        if m_time:
-                            sec = int(m_time.group(1))*3600 + int(m_time.group(2))*60 + float(m_time.group(3))
-                            task["progress"] = min(0.99, max(0.01, sec / float(total_dur)))
-                        _update_ffmpeg_mbps(0)
-                    elif line == "progress=end":
-                        _update_ffmpeg_mbps(0)
-                        task["progress"] = 0.99
-                proc.wait()
+                        elif line.startswith("out_time="):
+                            m_time = re.search(r'out_time=(\d+):(\d+):([\d.]+)', line)
+                            if m_time:
+                                sec = int(m_time.group(1))*3600 + int(m_time.group(2))*60 + float(m_time.group(3))
+                                task["progress"] = min(0.99, max(0.01, sec / float(total_dur)))
+                            _update_ffmpeg_mbps(0)
+                        elif line == "progress=end":
+                            _update_ffmpeg_mbps(0)
+                            task["progress"] = 0.99
+                    proc.wait()
+                finally:
+                    if proc.poll() is None:
+                        try: proc.kill()
+                        except Exception: pass
+                    _unregister_subprocess(proc)
                 # Yedek ağ FFmpeg dalında da 0 ses akışı çıktıysa -map 0:v:0 -map 0:a:0? ile ses kurtar
                 if os.path.isfile(target_mp4) and os.path.getsize(target_mp4) > 10000 and not task.get("_cancelled"):
                     if not _probe_audio_streams(target_mp4):
@@ -9964,8 +10262,9 @@ class AppApi:
                             errors="replace",
                             creationflags=cflags
                         )
+                        _register_subprocess(proc)
                         for raw_line in proc.stdout:
-                            if task.get("_cancelled"):
+                            if task.get("_cancelled") or _SHUTTING_DOWN:
                                 try: proc.terminate()
                                 except Exception: pass
                                 break
@@ -9988,6 +10287,7 @@ class AppApi:
                         if proc and proc.poll() is None:
                             try: proc.kill()
                             except Exception: pass
+                        _unregister_subprocess(proc)
 
             # Eğer yt-dlp veya CLI 'Unable to download' verirse doğrudan kesintisiz FFmpeg HLS motorunu devreye sok
             if not info and is_dizisol_or_hls and not task.get("_cancelled"):
@@ -11347,7 +11647,18 @@ class AppApi:
             return False
 
     def close_window(self):
-        force_app_shutdown()
+        """Özel başlık çubuğu X butonundan çağrılır: WebView2'yi temiz kapatıp 2 sn watchdog ile süreci kesin sonlandırır."""
+        global _SHUTTING_DOWN
+        _SHUTTING_DOWN = True
+        _arm_exit_watchdog(2.0)
+
+        def _async_close():
+            try:
+                _graceful_shutdown(force_exit=False, watchdog_seconds=2.0, destroy_windows=True)
+            finally:
+                os._exit(0)
+
+        threading.Thread(target=_async_close, daemon=True).start()
         return True
 
     # ==================== BİLEŞEN TARAYICI & TEK TIKLA KURULUM (v3.7) ====================
@@ -11845,88 +12156,144 @@ class AppApi:
             return {"success": False, "error": str(e)}
 
 
-_SHUTTING_DOWN = False
+def _arm_exit_watchdog(seconds=2.0):
+    """En fazla `seconds` (varsayılan 2.0 sn) içinde süreci kesin olarak sonlandıran daemon watchdog timer kurar."""
+    global _EXIT_WATCHDOG_TIMER
+    with _SHUTDOWN_LOCK:
+        if _EXIT_WATCHDOG_TIMER is not None:
+            return _EXIT_WATCHDOG_TIMER
+        try:
+            t = threading.Timer(float(seconds), lambda: os._exit(0))
+            t.daemon = True
+            t.start()
+            _EXIT_WATCHDOG_TIMER = t
+            return t
+        except Exception:
+            return None
 
-def force_app_shutdown(*args):
+
+def _graceful_shutdown(force_exit=False, watchdog_seconds=2.0, destroy_windows=True, skip_main_window=False):
     """
-    Uygulama kapatıldığında (X butonu, Alt+F4 veya Görev Çubuğundan kapatma)
-    arka planda gizli _MINI_WIN, HTTP sunucusu, Discord pipe veya alt süreçlerin
-    Revs_Vi.exe'yi açık tutmasını %100 engelleyen kesin sonlandırıcı.
+    Deterministik kapanış akışı:
+    1) Global _SHUTTING_DOWN bayrağını ayarlar, zamanlayıcıları durdurur.
+    2) İndirme kuyruğunu durdurur, Discord RPC etkinliğini temizleyip bağlantıyı keser.
+    3) Takip edilen tüm alt süreçleri (ffmpeg, ffprobe, yt-dlp vb.) terminate -> wait -> kill ile kapatır.
+    4) Yerel HTTP sunucusunu kısa zaman aşımıyla (shutdown + server_close) kapatır, varsa pystray ikonunu durdurur.
+    5) İkincil/gizli pencereleri (ve gerekirse ana pencereyi) WebView2'nin temiz kapanması için yok eder.
+    6) Lock dosyasını siler; force_exit=True ise en fazla 2 sn watchdog eşliğinde os._exit(0) ile çıkar.
     """
-    global _SHUTTING_DOWN, _MAIN_WIN, _MINI_WIN, _POPOUT_WIN, _LOGIN_WIN, _LOCAL_HTTP_SERVER
-    if _SHUTTING_DOWN:
-        return
+    global _SHUTTING_DOWN, _MAIN_WIN, _MINI_WIN, _POPOUT_WIN, _LOGIN_WIN, _TRAY_ICON, _ASYNC_THUMB_NOTIFY_TIMER
+
     _SHUTTING_DOWN = True
+    if force_exit:
+        _arm_exit_watchdog(watchdog_seconds)
 
-    # 1. Emniyet Zamanlayıcısı (Watchdog): WinForms/COM kilitlense bile 300ms içinde süreci kesin kapatır
-    def _watchdog():
-        time.sleep(0.3)
-        os._exit(0)
-    threading.Thread(target=_watchdog, daemon=True).start()
+    # 1. Bekleyen zamanlayıcıları iptal et
+    try:
+        with _ASYNC_THUMB_NOTIFY_LOCK:
+            if _ASYNC_THUMB_NOTIFY_TIMER is not None:
+                try:
+                    _ASYNC_THUMB_NOTIFY_TIMER.cancel()
+                except Exception:
+                    pass
+                _ASYNC_THUMB_NOTIFY_TIMER = None
+    except Exception:
+        pass
 
-    # 2. İndirme kuyruğunu ve Discord IPC bağlantısını kapat
+    # 2. İndirme kuyruğunu, aktif görevleri ve Discord RPC bağlantısını temizce kapat
     try:
         if _APP_API_REF is not None:
             _APP_API_REF._is_queue_running = False
+            try:
+                with _APP_API_REF._queue_lock:
+                    for t_item in list(getattr(_APP_API_REF, "_download_queue", []) or []):
+                        if isinstance(t_item, dict):
+                            t_item["_cancelled"] = True
+            except Exception:
+                pass
             if hasattr(_APP_API_REF, "_discord") and _APP_API_REF._discord:
-                _APP_API_REF._discord.running = False
-                if _APP_API_REF._discord.pipe:
+                try:
+                    _APP_API_REF._discord.disconnect()
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+    # 3. Takip edilen tüm alt süreçleri sonlandır (terminate -> bekle -> kill)
+    try:
+        _terminate_all_subprocesses(timeout=0.6)
+    except Exception:
+        pass
+
+    # 4. İkincil (gizli olabilecek) pencereleri ve gerekirse ana pencereyi temizce yok et
+    # (WebView2'nin msedgewebview2.exe alt süreçlerini çökme/yeniden doğma olmadan kapatması için)
+    destroyed_any_win = False
+    if destroy_windows:
+        try:
+            for win_attr in ("_POPOUT_WIN", "_MINI_WIN", "_LOGIN_WIN"):
+                w_obj = globals().get(win_attr)
+                if w_obj is not None:
+                    globals()[win_attr] = None
+                    destroyed_any_win = True
                     try:
-                        _APP_API_REF._discord.pipe.close()
+                        w_obj.destroy()
                     except Exception:
                         pass
-                    _APP_API_REF._discord.pipe = None
-    except Exception:
-        pass
+            if not skip_main_window:
+                main_w = _MAIN_WIN
+                _MAIN_WIN = None
+                if main_w is not None:
+                    destroyed_any_win = True
+                    try:
+                        main_w.destroy()
+                    except Exception:
+                        pass
+                for w in list(getattr(webview, "windows", [])):
+                    destroyed_any_win = True
+                    try:
+                        w.destroy()
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        if destroyed_any_win and not skip_main_window:
+            try:
+                time.sleep(0.15)
+            except Exception:
+                pass
 
-    # 3. Yerel HTTP / OBS sunucusunu kapat (Port 48750'yi anında serbest bırak)
+    # 5. Yerel HTTP / OBS sunucusunu ve varsa sistem tepsisi ikonunu kapat
     try:
-        if _LOCAL_HTTP_SERVER is not None:
-            _LOCAL_HTTP_SERVER.server_close()
-            _LOCAL_HTTP_SERVER = None
+        _stop_local_server(timeout=0.6)
     except Exception:
         pass
 
-    # 4. Varsa açık alt süreçleri sonlandır
     try:
-        for proc in list(_ACTIVE_SUBPROCESSES):
+        if _TRAY_ICON is not None:
+            tray_obj = _TRAY_ICON
+            _TRAY_ICON = None
             try:
-                if proc.poll() is None:
-                    proc.kill()
+                tray_obj.stop()
             except Exception:
                 pass
     except Exception:
         pass
 
-    # 5. Gizli Mini Çalar penceresini ve Ana Pencereyi yok et
-    try:
-        if _POPOUT_WIN is not None:
-            try:
-                _POPOUT_WIN.destroy()
-            except Exception:
-                pass
-            _POPOUT_WIN = None
-        if _MINI_WIN is not None:
-            try:
-                _MINI_WIN.destroy()
-            except Exception:
-                pass
-            _MINI_WIN = None
-        for w in list(getattr(webview, "windows", [])):
-            try:
-                w.destroy()
-            except Exception:
-                pass
-    except Exception:
-        pass
-
+    # 6. Tekil örnek kilidini temizle
     try:
         if os.path.isfile(INSTANCE_LOCK_FILE):
             os.remove(INSTANCE_LOCK_FILE)
     except Exception:
         pass
 
-    os._exit(0)
+    if force_exit:
+        os._exit(0)
+    return True
+
+
+def force_app_shutdown(*args):
+    """Geriye dönük uyumluluk sarmalayıcısı: deterministik _graceful_shutdown(force_exit=True) çağırır."""
+    return _graceful_shutdown(force_exit=True, watchdog_seconds=2.0, destroy_windows=True)
 
 
 def _cleanup_previous_zombie_instance():
@@ -12008,10 +12375,27 @@ def main():
     )
     api._main_window = _MAIN_WIN
 
-    # Alt+F4 veya Görev Çubuğundan kapatıldığında da arka planda açık kalmaması için olay dinleyicisi bağla
+    # Alt+F4 veya Görev Çubuğundan kapatıldığında WebView2'yi temiz kapatıp 2 sn watchdog ile kesin çık
+    def _on_main_closing(*args):
+        _arm_exit_watchdog(2.0)
+        _graceful_shutdown(force_exit=False, watchdog_seconds=2.0, destroy_windows=True, skip_main_window=True)
+        return True
+
+    def _on_main_closed(*args):
+        _graceful_shutdown(force_exit=True, watchdog_seconds=2.0, destroy_windows=True)
+
     try:
-        _MAIN_WIN.events.closed += force_app_shutdown
-        _MAIN_WIN.events.closing += force_app_shutdown
+        _MAIN_WIN.events.closing += _on_main_closing
+        _MAIN_WIN.events.closed += _on_main_closed
+    except Exception:
+        pass
+
+    try:
+        atexit.register(lambda: _graceful_shutdown(force_exit=False, destroy_windows=False))
+        for sig_name in ("SIGINT", "SIGTERM"):
+            sig_obj = getattr(signal, sig_name, None)
+            if sig_obj is not None:
+                signal.signal(sig_obj, lambda *_a: _graceful_shutdown(force_exit=True, watchdog_seconds=2.0, destroy_windows=True))
     except Exception:
         pass
 
@@ -12026,7 +12410,7 @@ def main():
             if _SHUTTING_DOWN:
                 return
             time.sleep(0.8 if attempt < 4 else 1.2)
-            if _MAIN_WIN is None:
+            if _SHUTTING_DOWN or _MAIN_WIN is None:
                 break
             try:
                 ok = _MAIN_WIN.evaluate_js("Boolean(document && document.getElementById('np-title'))")
@@ -12037,10 +12421,10 @@ def main():
                     except Exception:
                         pass
                     break
-                elif attempt in (1, 3, 6):
+                elif attempt in (1, 3, 6) and not _SHUTTING_DOWN:
                     _MAIN_WIN.load_url(app_url)
             except Exception:
-                if attempt in (2, 5):
+                if attempt in (2, 5) and not _SHUTTING_DOWN:
                     try:
                         _MAIN_WIN.load_url(app_url)
                     except Exception:
@@ -12065,9 +12449,9 @@ def main():
                     time.sleep(0.5)
 
                 while found_hwnd and not _SHUTTING_DOWN:
-                    time.sleep(1.0)
+                    time.sleep(0.5)
                     if not ctypes.windll.user32.IsWindow(found_hwnd):
-                        force_app_shutdown()
+                        _graceful_shutdown(force_exit=True, watchdog_seconds=2.0, destroy_windows=True)
                         break
             except Exception:
                 pass
@@ -12079,7 +12463,7 @@ def main():
         except TypeError:
             webview.start(_webview_startup_watchdog, debug=False)
     finally:
-        force_app_shutdown()
+        _graceful_shutdown(force_exit=True, watchdog_seconds=2.0, destroy_windows=True)
         os._exit(0)
 
 

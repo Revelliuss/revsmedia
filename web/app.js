@@ -2855,6 +2855,10 @@ function resetVideoPlayerHard() {
     clearTimeout(window._audioPlayWatchdog);
     window._audioPlayWatchdog = null;
   }
+  if (window._audioStallWatchdog) {
+    clearTimeout(window._audioStallWatchdog);
+    window._audioStallWatchdog = null;
+  }
   if (_kbSeekTimer) {
     clearTimeout(_kbSeekTimer);
     _kbSeekTimer = null;
@@ -3749,45 +3753,133 @@ function playMediaItem(item, startAtSeconds = null, options = null) {
     }
   } else {
     state.isDualStreamHD = false;
+    state._isAudioDirectRetrying = false;
     hideCinemaLoadingOverlay();
     if (cinemaIdleOverlay) cinemaIdleOverlay.style.display = 'flex';
+
+    // Önceki ses akışı/proxy soketini temizce iptal et
+    try {
+      audioEl.pause();
+      audioEl.removeAttribute('src');
+      audioEl.load();
+    } catch (e) {}
 
     audioEl.volume = (typeof state.volume === 'number' && state.volume > 0) ? state.volume : 0.85;
     audioEl.muted = Boolean(state.isMuted);
 
+    const clearAudioStallWatchdog = () => {
+      if (window._audioStallWatchdog) {
+        clearTimeout(window._audioStallWatchdog);
+        window._audioStallWatchdog = null;
+      }
+    };
+
+    const describeAudioError = (errObj) => {
+      if (!errObj) return 'Ses akışı başlatılamadı';
+      const codeMap = {
+        1: 'Akış kullanıcı/tarayıcı tarafından iptal edildi (MEDIA_ERR_ABORTED)',
+        2: 'Ağ veya kaynak erişim hatası (MEDIA_ERR_NETWORK)',
+        3: 'Ses çözücü hatası (MEDIA_ERR_DECODE)',
+        4: 'Desteklenmeyen veya erişilemeyen ses kaynağı (MEDIA_ERR_SRC_NOT_SUPPORTED)'
+      };
+      return codeMap[errObj.code] || errObj.message || `Medya hatası (kod: ${errObj.code || '?'})`;
+    };
+
+    let audioRefreshAttempted = false;
+    const attachAudioSource = (targetUrl, directFallbackUrl, isHlsSrc) => {
+      if (mySessionId !== window._playSessionId) return;
+      if (window._currentAudioHlsInstance) {
+        try { window._currentAudioHlsInstance.destroy(); } catch (e) {}
+        window._currentAudioHlsInstance = null;
+      }
+      if (isHlsSrc && window.Hls && Hls.isSupported()) {
+        const hls = new Hls({ enableWorker: true });
+        hls.loadSource(targetUrl || directFallbackUrl);
+        hls.attachMedia(audioEl);
+        window._currentAudioHlsInstance = hls;
+      } else {
+        audioEl.src = targetUrl;
+        audioEl.load();
+      }
+    };
+
+    const tryRefreshAudioStream = (reasonText) => {
+      if (mySessionId !== window._playSessionId) return;
+      const srcTarget = item && (item.source_url || item.remote_url);
+      if (item && item.is_stream && srcTarget && !audioRefreshAttempted && window.pywebview && window.pywebview.api && window.pywebview.api.resolve_stream_media) {
+        audioRefreshAttempted = true;
+        console.warn('[LiveAudio] Akış yenileniyor:', reasonText);
+        window.pywebview.api.resolve_stream_media(
+          srcTarget,
+          'audio',
+          item.name || '',
+          item.channel || item.series || '',
+          item.thumb_url || '',
+          '',
+          true
+        ).then(refRes => {
+          if (mySessionId !== window._playSessionId) return;
+          if (refRes && refRes.success && refRes.item && refRes.item.url) {
+            item.url = refRes.item.url;
+            item.direct_url = refRes.item.direct_url || item.direct_url;
+            item.is_hls = Boolean(refRes.item.is_hls);
+            attachAudioSource(item.url, item.direct_url, Boolean(item.is_hls || (item.url && item.url.includes('.m3u8'))));
+            audioEl.play().catch(e => {
+              if (e && e.name !== 'AbortError') console.warn('Refreshed audio play error:', e);
+            });
+          } else {
+            clearAudioStallWatchdog();
+            state.isPlaying = false;
+            updatePlayPauseUI(false);
+            showToast(`❌ Canlı ses akışı başarısız: ${(refRes && refRes.error) || reasonText}`);
+          }
+        }).catch(err => {
+          if (mySessionId !== window._playSessionId) return;
+          clearAudioStallWatchdog();
+          state.isPlaying = false;
+          updatePlayPauseUI(false);
+          showToast(`❌ Canlı ses akışı yenilenemedi: ${err || reasonText}`);
+        });
+        return;
+      }
+      // İkinci hata veya yerel dosya hatası: sessizce takılı kalmak yerine gerçek nedeni göster
+      clearAudioStallWatchdog();
+      state.isPlaying = false;
+      updatePlayPauseUI(false);
+      showToast(`❌ Ses oynatılamadı: ${reasonText}`);
+    };
+
     const isAudioHls = Boolean(item.is_hls || (item.url && item.url.includes('.m3u8')) || (item.direct_url && item.direct_url.includes('.m3u8')));
-    if (isAudioHls && window.Hls && Hls.isSupported()) {
-      const hls = new Hls({ enableWorker: true });
-      const streamSrc = item.url || item.direct_url;
-      hls.loadSource(streamSrc);
-      hls.attachMedia(audioEl);
-      window._currentAudioHlsInstance = hls;
-    } else {
-      audioEl.src = item.url;
-      audioEl.load();
-    }
+    attachAudioSource(item.url, item.direct_url, isAudioHls);
+
     const triggerAudioPlay = () => {
       if (mySessionId !== window._playSessionId) return;
       if (state.isPlaying && audioEl.paused) {
-        audioEl.play().catch(e => console.warn('Audio play auto retry:', e));
+        audioEl.play().catch(e => {
+          if (e && e.name !== 'AbortError') console.warn('Audio play auto retry:', e);
+        });
+      }
+    };
+    const onAudioProgress = () => {
+      if (mySessionId !== window._playSessionId) return;
+      if ((audioEl.currentTime || 0) > 0.1) {
+        clearAudioStallWatchdog();
       }
     };
     audioEl.addEventListener('canplay', triggerAudioPlay, { once: true, signal: sig });
     audioEl.addEventListener('loadeddata', triggerAudioPlay, { once: true, signal: sig });
-    audioEl.play().catch(e => console.warn(e));
+    audioEl.addEventListener('playing', onAudioProgress, { signal: sig });
+    audioEl.addEventListener('timeupdate', onAudioProgress, { signal: sig });
+    audioEl.play().catch(e => {
+      if (e && e.name !== 'AbortError') console.warn(e);
+    });
 
     audioEl.onerror = () => {
       if (mySessionId !== window._playSessionId) return;
       if (!audioEl.getAttribute('src') && !audioEl.currentSrc && !window._currentAudioHlsInstance) return;
-      console.warn('audioEl playback error encountered:', audioEl.error);
-      if (item && item.is_stream && item.direct_url && !state._isAudioDirectRetrying) {
-        state._isAudioDirectRetrying = true;
-        setTimeout(() => { state._isAudioDirectRetrying = false; }, 5000);
-        console.log('Retrying audio with direct_url fallback:', item.direct_url);
-        audioEl.src = item.direct_url;
-        audioEl.load();
-        audioEl.play().catch(e => console.warn('Direct audio playback retry error:', e));
-      }
+      const errReason = describeAudioError(audioEl.error);
+      console.warn('audioEl playback error encountered:', audioEl.error, errReason);
+      tryRefreshAudioStream(errReason);
     };
 
     // Ses akışının anında başlamasını güvenceye alan bekçi
@@ -3797,6 +3889,16 @@ function playMediaItem(item, startAtSeconds = null, options = null) {
         audioEl.play().catch(() => {});
       }
     }, 450);
+
+    // Canlı ses akışı donma/takılma bekçisi (7 sn içinde başlamazsa tek seferlik taze URL yenileme)
+    if (item && item.is_stream) {
+      window._audioStallWatchdog = setTimeout(() => {
+        if (mySessionId !== window._playSessionId) return;
+        if (state.isPlaying && audioEl.readyState < 2 && (audioEl.currentTime || 0) < 0.05) {
+          tryRefreshAudioStream('Canlı ses sunucusu zaman aşımına uğradı');
+        }
+      }, 7000);
+    }
 
     state.isPlaying = true;
     updatePlayPauseUI(true);
