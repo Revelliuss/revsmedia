@@ -13,12 +13,15 @@
           if (t) document.documentElement.setAttribute('data-theme', t);
           var b = localStorage.getItem('revs_bg_style');
           if (b) document.documentElement.setAttribute('data-bg-style', b);
+          var l = localStorage.getItem('revs_effective_lang');
+          if (l === 'tr' || l === 'en') document.documentElement.setAttribute('lang', l);
         }
       } catch (e) {}
     })();
   </script>
   <link rel="stylesheet" href="style.css">
   <script src="hls.min.js"></script>
+  <script src="i18n.js"></script>
 </head>
 <body>
 
@@ -1227,6 +1230,21 @@
 
         <!-- 1. Alt Sayfa: Genel & Klasör -->
         <div class="settings-subpage active" id="sub-genel">
+          <div class="card setting-card" style="margin-bottom: 18px;">
+            <div class="setting-header-group">
+              <h3 data-i18n="settings.lang_title">🌐 Uygulama Dili / Language</h3>
+              <p class="setting-desc" data-i18n="settings.lang_desc">Arayüz dilini seçin. Otomatik modda Revs Ekosistemi ortak dil tercihi veya Windows sistem dili kullanılır.</p>
+            </div>
+            <div class="form-group" style="margin-top: 14px;">
+              <label for="setting-language" style="display:block; margin-bottom:6px; font-weight:600; font-size:13px;" data-i18n="settings.lang_label">Arayüz Dili:</label>
+              <select id="setting-language" class="form-control" style="max-width:280px;">
+                <option value="auto" selected data-i18n="settings.lang_auto">🌐 Otomatik (Sistem)</option>
+                <option value="tr">🇹🇷 Türkçe</option>
+                <option value="en">🇬🇧 English</option>
+              </select>
+            </div>
+          </div>
+
           <div class="card setting-card">
             <div class="setting-header-group">
               <h3>📁 İndirme ve Kütüphane Dizini</h3>

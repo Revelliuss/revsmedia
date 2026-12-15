@@ -352,8 +352,117 @@ PROGRAM_DATA_ROOT = os.environ.get("ProgramData", r"C:\ProgramData")
 REVS_PROGRAMDATA_ROOT = os.path.join(PROGRAM_DATA_ROOT, "Revs")
 INSTALLED_DATA_DIR = os.path.join(REVS_PROGRAMDATA_ROOT, "MediaStudio")
 INSTALLED_MANIFEST_FILE = os.path.join(REVS_PROGRAMDATA_ROOT, "installed", "revs_media_studio.json")
+REVS_ECOSYSTEM_PREFS_FILE = os.path.join(REVS_PROGRAMDATA_ROOT, "ecosystem_prefs.json")
 SHARED_BIN_DIR = os.path.join(PROGRAM_FILES_ROOT, "Revs", "Shared", "bin")
 INSTALLED_APP_DIR = os.path.join(PROGRAM_FILES_ROOT, "Revs", "Revs_Media_Studio")
+
+DEFAULT_SETTINGS = {
+    "language": "auto",
+    "theme": "purple",
+    "bg_style": "aurora",
+}
+
+_PY_I18N_MESSAGES = {
+    "tr": {
+        "dlg_media_files": "Medya Dosyaları (*.mp4;*.mp3;*.wav;*.flac;*.mkv;*.webm;*.avi;*.mov)",
+        "dlg_sub_files": "Altyazı Dosyaları (*.srt;*.vtt)",
+        "dlg_image_files": "Görsel Dosyaları (*.png;*.jpg;*.jpeg;*.webp;*.gif)",
+        "dlg_cookie_files": "Netscape HTTP Cookie (*.txt)",
+        "dlg_all_files": "Tüm Dosyalar (*.*)",
+        "queue_no_waiting": "Başlatılacak bekleyen görev yok.",
+        "comp_ffmpeg_dl": "FFmpeg resmi paketi indiriliyor...",
+        "comp_ffmpeg_alt": "Alternatif sunucudan indiriliyor...",
+        "comp_vlc_dl": "VLC resmi indiriciyle indiriliyor...",
+        "comp_ytdlp_dl": "Bağımsız yt-dlp.exe indiriliyor...",
+        "comp_wv2_dl": "Microsoft kurulum paketi indiriliyor...",
+        "stream_invalid_url": "Geçersiz bağlantı",
+        "stream_resolve_failed": "Canlı akış bağlantısı çözümlenemedi.",
+        "dizisol_unavailable": "Bu içeriğin yayın bağlantısı DiziSol / CDN sunucularında erişilebilir değil veya süresi dolmuş.",
+    },
+    "en": {
+        "dlg_media_files": "Media Files (*.mp4;*.mp3;*.wav;*.flac;*.mkv;*.webm;*.avi;*.mov)",
+        "dlg_sub_files": "Subtitle Files (*.srt;*.vtt)",
+        "dlg_image_files": "Image Files (*.png;*.jpg;*.jpeg;*.webp;*.gif)",
+        "dlg_cookie_files": "Netscape HTTP Cookie (*.txt)",
+        "dlg_all_files": "All Files (*.*)",
+        "queue_no_waiting": "No waiting tasks to start.",
+        "comp_ffmpeg_dl": "Downloading official FFmpeg package...",
+        "comp_ffmpeg_alt": "Downloading from mirror server...",
+        "comp_vlc_dl": "Downloading official VLC installer...",
+        "comp_ytdlp_dl": "Downloading standalone yt-dlp.exe...",
+        "comp_wv2_dl": "Downloading Microsoft WebView2 installer...",
+        "stream_invalid_url": "Invalid link",
+        "stream_resolve_failed": "Could not resolve live stream link.",
+        "dizisol_unavailable": "This stream link is unavailable or expired on DiziSol / CDN servers.",
+    },
+}
+
+
+def _detect_windows_ui_language():
+    """Windows UI dilini LCID ile algılar (primary lang ID 0x1F = Türkçe -> 'tr', aksi 'en')."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            lcid = int(ctypes.windll.kernel32.GetUserDefaultUILanguage())
+            return "tr" if (lcid & 0x3FF) == 0x1F else "en"
+    except Exception:
+        pass
+    return "en"
+
+
+def resolve_effective_language(lang_pref="auto"):
+    """
+    Revs Ekosistemi ortak dil çözümleyicisi:
+    - 'tr' veya 'en' ise doğrudan döndürür.
+    - 'auto' ise önce C:\\ProgramData\\Revs\\ecosystem_prefs.json (REVS_ECOSYSTEM_PREFS_FILE)
+      içindeki effective_language alanına bakar; yoksa Windows UI dilini algılar.
+    """
+    pref = str(lang_pref or "auto").strip().lower()
+    if pref in ("tr", "en"):
+        return pref
+    try:
+        prefs_path = REVS_ECOSYSTEM_PREFS_FILE
+        if prefs_path and os.path.isfile(prefs_path):
+            with open(prefs_path, "r", encoding="utf-8") as f:
+                eco = json.load(f)
+            if isinstance(eco, dict):
+                eco_lang = str(eco.get("effective_language") or "").strip().lower()
+                if eco_lang in ("tr", "en"):
+                    return eco_lang
+    except Exception:
+        pass
+    return _detect_windows_ui_language()
+
+
+def get_current_effective_language():
+    """Etkin çalışma dilini aktif ayarlardan çözer."""
+    try:
+        if _APP_API_REF is not None and isinstance(getattr(_APP_API_REF, "_settings", None), dict):
+            return resolve_effective_language(_APP_API_REF._settings.get("language", "auto"))
+    except Exception:
+        pass
+    try:
+        if SETTINGS_FILE and os.path.isfile(SETTINGS_FILE):
+            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            if isinstance(d, dict):
+                return resolve_effective_language(d.get("language", "auto"))
+    except Exception:
+        pass
+    return resolve_effective_language("auto")
+
+
+def tr_py(key, lang=None, **kwargs):
+    """Python tarafı çift dilli mesaj çözümleyici."""
+    eff = resolve_effective_language(lang) if lang is not None else get_current_effective_language()
+    table = _PY_I18N_MESSAGES.get(eff) or _PY_I18N_MESSAGES["en"]
+    template = table.get(key) or _PY_I18N_MESSAGES["en"].get(key) or _PY_I18N_MESSAGES["tr"].get(key) or str(key)
+    if kwargs:
+        try:
+            return template.format(**kwargs)
+        except Exception:
+            return template
+    return template
 
 def _detect_installed_mode():
     """Kurulu mod tespiti: C:\\Program Files\\Revs\\Revs_Media_Studio veya installed_mode.flag / frozen manifest."""
@@ -790,6 +899,7 @@ def _read_fast_boot_settings():
     """
     cfg = {
         "download_dir": DEFAULT_DOWNLOAD_DIR,
+        "language": DEFAULT_SETTINGS["language"],
         "theme": "purple",
         "bg_style": "aurora",
         "bg_custom_path": "",
@@ -845,6 +955,10 @@ def _read_fast_boot_settings():
     cfg["obs_url"] = f"http://127.0.0.1:{SERVER_PORT}/obs"
     cfg["session_token"] = _LOCAL_SESSION_TOKEN
     cfg["revs_token"] = _LOCAL_SESSION_TOKEN
+    cfg["language"] = str(cfg.get("language") or DEFAULT_SETTINGS["language"]).strip().lower()
+    if cfg["language"] not in ("auto", "tr", "en"):
+        cfg["language"] = "auto"
+    cfg["effective_language"] = resolve_effective_language(cfg["language"])
     return cfg
 
 
@@ -912,6 +1026,8 @@ def _build_boot_payload():
             pass
 
     return {
+        "language": settings_obj.get("language", "auto"),
+        "effective_language": settings_obj.get("effective_language", "tr"),
         "settings": settings_obj,
         "library": library_obj,
         "favorites": favorites_obj,
@@ -923,11 +1039,14 @@ def _build_boot_payload():
 
 def _render_ssr_index_html(raw_html_bytes):
     """
-    index.html içeriğini sunucu tarafında kayıtlı tema, arka plan stili,
+    index.html içeriğini sunucu tarafında kayıtlı dil, tema, arka plan stili,
     tema ikonu ve window.__REVS_BOOT__ verisiyle zenginleştirir (0 ms FOUC).
     """
     boot_payload = _build_boot_payload()
     cfg = boot_payload["settings"]
+    eff_lang = str(boot_payload.get("effective_language") or "tr").strip().lower()
+    if eff_lang not in ("tr", "en"):
+        eff_lang = "tr"
     raw_theme = str(cfg.get("theme") or "purple").strip().lower()
     safe_theme = re.sub(r'[^a-z0-9_-]', '', raw_theme) or "purple"
     raw_bg = str(cfg.get("bg_style") or "aurora").strip().lower()
@@ -945,6 +1064,7 @@ def _render_ssr_index_html(raw_html_bytes):
     bg_custom_url = str(cfg.get("bg_custom_url") or "")
 
     html_text = raw_html_bytes.decode("utf-8", errors="replace")
+    html_text = re.sub(r'(<html\b[^>]*\blang=)"[^"]*"', rf'\1"{eff_lang}"', html_text, count=1)
     html_text = re.sub(r'data-theme="[^"]*"', f'data-theme="{safe_theme}"', html_text, count=1)
     html_text = re.sub(r'data-bg-style="[^"]*"', f'data-bg-style="{safe_bg}"', html_text, count=1)
 
@@ -3061,6 +3181,184 @@ def _probe_video_resolution(file_path=None, info=None):
                     pass
     return ""
 
+def _build_download_format_spec(fmt, has_ffmpeg=True):
+    """
+    Tüm kalite kademelerinde (Python yt-dlp modülü ve CLI yt-dlp.exe)
+    AAC/M4A ses önceliği ve ses kanalı zorunluluğu sağlayan format dizesi + sort listesi döner.
+    """
+    if not has_ffmpeg:
+        # FFmpeg yoksa video ve sesi ayrı indirip birleştiremez; ASLA video-only MP4 seçme
+        return (
+            "best[ext=mp4][vcodec!=none][acodec!=none]/best[vcodec!=none][acodec!=none]/best",
+            ["acodec:aac", "acodec:m4a", "ext:mp4:m4a", "res"]
+        )
+
+    fmt_s = str(fmt or "MP4_BEST").strip()
+    if fmt_s in ("MP4_1440", "MP4_2K", "1440p", "2k", "2K"):
+        return (
+            "bestvideo[height<=1440][vcodec!=none]+bestaudio[ext=m4a]/"
+            "bestvideo[height<=1440][vcodec!=none]+bestaudio[acodec!=none]/"
+            "best[height<=1440][vcodec!=none][acodec!=none]/best[acodec!=none]/best",
+            ["res:1440", "vbr", "fps", "acodec:aac", "acodec:m4a", "ext:mp4:m4a"]
+        )
+    if fmt_s in ("MP4_1080", "1080p", "1080"):
+        return (
+            "bestvideo[height<=1080][vcodec!=none]+bestaudio[ext=m4a]/"
+            "bestvideo[height<=1080][vcodec!=none]+bestaudio[acodec!=none]/"
+            "best[height<=1080][vcodec!=none][acodec!=none]/best[acodec!=none]/best",
+            ["res:1080", "vbr", "fps", "acodec:aac", "acodec:m4a", "ext:mp4:m4a"]
+        )
+    if fmt_s in ("MP4_720", "720p", "720"):
+        return (
+            "bestvideo[height<=720][vcodec!=none]+bestaudio[ext=m4a]/"
+            "bestvideo[height<=720][vcodec!=none]+bestaudio[acodec!=none]/"
+            "best[height<=720][vcodec!=none][acodec!=none]/best[acodec!=none]/best",
+            ["res:720", "vbr", "fps", "acodec:aac", "acodec:m4a", "ext:mp4:m4a"]
+        )
+    if fmt_s in ("MP4_480", "480p", "480"):
+        return (
+            "bestvideo[height<=480][vcodec!=none]+bestaudio[ext=m4a]/"
+            "bestvideo[height<=480][vcodec!=none]+bestaudio[acodec!=none]/"
+            "best[height<=480][vcodec!=none][acodec!=none]/best[acodec!=none]/best",
+            ["res:480", "vbr", "fps", "acodec:aac", "acodec:m4a", "ext:mp4:m4a"]
+        )
+    # MP4_BEST / 2160p / 4K / varsayılan
+    return (
+        "bestvideo[vcodec!=none]+bestaudio[ext=m4a]/"
+        "bestvideo[vcodec!=none]+bestaudio[acodec!=none]/"
+        "best[vcodec!=none][acodec!=none]/best[acodec!=none]/best",
+        ["res", "vbr", "fps", "acodec:aac", "acodec:m4a", "ext:mp4:m4a"]
+    )
+
+
+def _probe_audio_streams(file_path):
+    """ffprobe ile medya dosyasındaki ses akışlarını (index, codec_name, channels, sample_rate) döner."""
+    if not file_path or not os.path.isfile(file_path):
+        return []
+    ffprobe_p = get_ffprobe_path()
+    if not ffprobe_p:
+        return []
+    try:
+        cflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        cmd = [
+            ffprobe_p, "-v", "error",
+            "-select_streams", "a",
+            "-show_entries", "stream=index,codec_name,channels,sample_rate",
+            "-of", "json",
+            file_path
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=8, creationflags=cflags)
+        if res.returncode != 0 or not res.stdout.strip():
+            return []
+        data = json.loads(res.stdout)
+        streams = data.get("streams") or []
+        out = []
+        for s in streams:
+            if isinstance(s, dict):
+                sr_raw = str(s.get("sample_rate") or "").strip()
+                ch_raw = str(s.get("channels") or "").strip()
+                out.append({
+                    "index": s.get("index"),
+                    "codec_name": str(s.get("codec_name") or "").strip().lower(),
+                    "channels": int(ch_raw) if ch_raw.isdigit() else 0,
+                    "sample_rate": int(sr_raw) if sr_raw.isdigit() else 0,
+                })
+        return out
+    except Exception:
+        return []
+
+
+def _ensure_compatible_mp4_audio(file_path, ff_p=None):
+    """
+    İndirilen MP4 dosyasındaki ses akışlarını ffprobe ile denetler.
+    Ses akışı varsa ancak kodek Windows Medya Oynatıcı / WebView2 ile evrensel uyumlu değilse
+    (aac, mp3 dışında — özellikle opus, vorbis, flac, ac3, eac3), videoyu yeniden kodlamadan
+    (-c:v copy -c:a aac -ac 2 -b:a 192k -ar 48000 -movflags +faststart) geçici dosyaya çevirip
+    atomik os.replace() ile değiştirir.
+    """
+    result = {"checked": False, "converted": False, "has_audio": False, "codec": "", "error": ""}
+    if not file_path or not os.path.isfile(file_path):
+        return result
+    if not str(file_path).lower().endswith(".mp4"):
+        return result
+    try:
+        if os.path.getsize(file_path) < 1024:
+            return result
+    except Exception:
+        return result
+
+    streams = _probe_audio_streams(file_path)
+    result["checked"] = True
+    if not streams:
+        result["has_audio"] = False
+        return result
+
+    result["has_audio"] = True
+    primary_codec = str(streams[0].get("codec_name") or "").lower()
+    result["codec"] = primary_codec
+    if primary_codec in ("aac", "mp3"):
+        return result
+
+    ff_bin = ff_p or get_ffmpeg_path()
+    if not ff_bin or not os.path.isfile(ff_bin):
+        result["error"] = "ffmpeg_missing"
+        return result
+
+    tmp_mp4 = f"{os.path.splitext(file_path)[0]}.revs_aac_tmp_{uuid.uuid4().hex[:6]}.mp4"
+    cflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        cmd = [
+            ff_bin, "-y",
+            "-i", file_path,
+            "-map", "0:v:0?",
+            "-map", "0:a:0",
+            "-map", "0:s?",
+            "-c:v", "copy",
+            "-c:a", "aac",
+            "-ac", "2",
+            "-b:a", "192k",
+            "-ar", "48000",
+            "-c:s", "copy",
+            "-movflags", "+faststart",
+            tmp_mp4
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300, creationflags=cflags)
+        if proc.returncode == 0 and os.path.isfile(tmp_mp4) and os.path.getsize(tmp_mp4) > 1024:
+            os.replace(tmp_mp4, file_path)
+            result["converted"] = True
+            result["codec"] = "aac"
+        else:
+            cmd_nosub = [
+                ff_bin, "-y",
+                "-i", file_path,
+                "-map", "0:v:0?",
+                "-map", "0:a:0",
+                "-c:v", "copy",
+                "-c:a", "aac",
+                "-ac", "2",
+                "-b:a", "192k",
+                "-ar", "48000",
+                "-movflags", "+faststart",
+                tmp_mp4
+            ]
+            proc2 = subprocess.run(cmd_nosub, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300, creationflags=cflags)
+            if proc2.returncode == 0 and os.path.isfile(tmp_mp4) and os.path.getsize(tmp_mp4) > 1024:
+                os.replace(tmp_mp4, file_path)
+                result["converted"] = True
+                result["codec"] = "aac"
+            else:
+                result["error"] = (proc2.stderr or proc.stderr or "ffmpeg_failed")[-200:]
+    except Exception as e_conv:
+        result["error"] = str(e_conv)
+    finally:
+        if os.path.exists(tmp_mp4):
+            try:
+                os.remove(tmp_mp4)
+            except Exception:
+                pass
+    return result
+
+
 def extract_dizisol_title_from_url(url_or_path):
     """
     DiziSol URL'si veya yolundan (slug) dizi/film adını ve sezon/bölüm bilgisini
@@ -4414,6 +4712,7 @@ class AppApi:
         default = {
             "download_dir": DEFAULT_DOWNLOAD_DIR,
             "max_concurrent": 1,
+            "language": DEFAULT_SETTINGS["language"],
             "theme": "purple",
             "bg_style": "aurora",
             "bg_custom_path": "",
@@ -5601,6 +5900,135 @@ class AppApi:
         except Exception:
             return False
 
+    def _download_stream_item_with_audio(self, cand_item, out_mp4_path, ff_p=None, task=None, is_audio=False):
+        """
+        resolve_stream_media() çıktısındaki akışı güvenle indirir.
+        - Video-only DASH (needs_audio=True) akışlarında:
+          1) FFmpeg ve direct_audio_url mevcutsa video + sesi ayrı geçici dosyalara indirip
+             (-c:v copy -c:a aac -ac 2 -b:a 192k -ar 48000 -movflags +faststart) tek sesli MP4 birleştirir.
+          2) FFmpeg yoksa veya ayrı ses indirilemezse qualities içinden needs_audio=False (tekleşik/muxed)
+             en yüksek kaliteyi seçip indirir.
+          3) O da yoksa sessiz dosya üretmek yerine False döner.
+        - İndirme sonrası MP4 ses uyumluluğunu (_ensure_compatible_mp4_audio) doğrular.
+        """
+        if not cand_item or not isinstance(cand_item, dict):
+            return False
+
+        ff_bin = ff_p if ff_p is not None else get_ffmpeg_path()
+
+        def _prog_cb(downloaded, total_size, speed_bps):
+            if not task:
+                return
+            if total_size and total_size > 0:
+                task["progress"] = min(0.99, max(0.01, float(downloaded) / float(total_size)))
+            sp_str = format_speed_mbps(speed_bps)
+            if sp_str:
+                task["speed"] = sp_str
+
+        def _dl_single_url(target_u, dst_p, hdrs=None):
+            if not target_u or not str(target_u).startswith(("http://", "https://")) or ".m3u8" in str(target_u).lower():
+                return False
+            ok_dl = False
+            if not hdrs:
+                try:
+                    ok_dl = bool(safe_download_file(target_u, dst_p, timeout=180, progress_cb=_prog_cb))
+                except Exception:
+                    ok_dl = False
+            if not ok_dl:
+                ok_dl = bool(self._download_googlevideo_stream(target_u, dst_p, task=task, headers=hdrs))
+            if not ok_dl and hdrs:
+                try:
+                    ok_dl = bool(safe_download_file(target_u, dst_p, timeout=180, progress_cb=_prog_cb))
+                except Exception:
+                    ok_dl = False
+            return bool(ok_dl and os.path.isfile(dst_p) and os.path.getsize(dst_p) > 1000)
+
+        if is_audio:
+            aud_u = cand_item.get("direct_audio_url") or cand_item.get("direct_url") or cand_item.get("url")
+            aud_hdrs = cand_item.get("audio_headers") or None
+            return _dl_single_url(aud_u, out_mp4_path, hdrs=aud_hdrs)
+
+        needs_audio = bool(cand_item.get("needs_audio"))
+        if needs_audio:
+            direct_vid_u = cand_item.get("direct_url") or cand_item.get("url")
+            direct_aud_u = cand_item.get("direct_audio_url") or ""
+            vid_hdrs = cand_item.get("video_headers") or None
+            aud_hdrs = cand_item.get("audio_headers") or None
+
+            # 1) FFmpeg + direct_audio_url mevcutsa ayrı indirip AAC sesli tek MP4 olarak birleştir
+            if (
+                ff_bin and os.path.isfile(ff_bin)
+                and direct_vid_u and direct_aud_u
+                and str(direct_vid_u).startswith(("http://", "https://"))
+                and str(direct_aud_u).startswith(("http://", "https://"))
+                and ".m3u8" not in str(direct_vid_u).lower()
+                and ".m3u8" not in str(direct_aud_u).lower()
+            ):
+                uid = uuid.uuid4().hex[:6]
+                tmp_vid = f"{out_mp4_path}.revs_vid_tmp_{uid}.mp4"
+                tmp_aud = f"{out_mp4_path}.revs_aud_tmp_{uid}.m4a"
+                try:
+                    vid_ok = _dl_single_url(direct_vid_u, tmp_vid, hdrs=vid_hdrs)
+                    aud_ok = _dl_single_url(direct_aud_u, tmp_aud, hdrs=aud_hdrs) if vid_ok else False
+                    if vid_ok and aud_ok:
+                        if task:
+                            task["speed"] = "Ses + Video Birleştiriliyor..."
+                        cflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                        merge_cmd = [
+                            ff_bin, "-y",
+                            "-i", tmp_vid,
+                            "-i", tmp_aud,
+                            "-map", "0:v:0",
+                            "-map", "1:a:0",
+                            "-c:v", "copy",
+                            "-c:a", "aac",
+                            "-ac", "2",
+                            "-b:a", "192k",
+                            "-ar", "48000",
+                            "-movflags", "+faststart",
+                            out_mp4_path
+                        ]
+                        m_proc = subprocess.run(merge_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300, creationflags=cflags)
+                        if m_proc.returncode == 0 and os.path.isfile(out_mp4_path) and os.path.getsize(out_mp4_path) > 1000:
+                            return True
+                except Exception as e_merge:
+                    print(f"[Revs-Warn] _download_stream_item_with_audio DASH birleştirme hatası: {e_merge}")
+                finally:
+                    for tp in (tmp_vid, tmp_aud):
+                        if os.path.exists(tp):
+                            try:
+                                os.remove(tp)
+                            except Exception:
+                                pass
+
+            # 2) FFmpeg yoksa veya ayrı ses indirilemezse qualities içinden tekleşik (needs_audio=False) en yüksek kaliteye düş
+            muxed_qs = []
+            for q_it in (cand_item.get("qualities") or []):
+                if not isinstance(q_it, dict) or q_it.get("needs_audio"):
+                    continue
+                q_u = q_it.get("direct_url") or q_it.get("url")
+                if q_u and str(q_u).startswith(("http://", "https://")) and ".m3u8" not in str(q_u).lower():
+                    muxed_qs.append(q_it)
+            if not muxed_qs:
+                # Sessiz video-only dosya üretip "Tamamlandı" demek yerine hata dön
+                return False
+            muxed_qs.sort(key=lambda x: (int(x.get("height") or 0), 1 if (x.get("ext") or "").lower() == "mp4" else 0))
+            best_mux = muxed_qs[-1]
+            mux_u = best_mux.get("direct_url") or best_mux.get("url")
+            mux_hdrs = best_mux.get("video_headers") or None
+            if _dl_single_url(mux_u, out_mp4_path, hdrs=mux_hdrs):
+                _ensure_compatible_mp4_audio(out_mp4_path, ff_bin)
+                return True
+            return False
+
+        # Tekleşik (needs_audio=False) doğrudan akış
+        direct_u = cand_item.get("direct_url") or cand_item.get("url")
+        vid_hdrs = cand_item.get("video_headers") or None
+        if _dl_single_url(direct_u, out_mp4_path, hdrs=vid_hdrs):
+            _ensure_compatible_mp4_audio(out_mp4_path, ff_bin)
+            return True
+        return False
+
     def _direct_social_download_fallback(self, url, out_dir, task=None, is_audio=False):
         """TikTok, Twitter/X, Instagram veya doğrudan HTTP sosyal medya akışlarını Mbps ilerleme bilgisiyle indirir."""
         try:
@@ -5609,6 +6037,7 @@ class AppApi:
                 return None
 
             direct_u = None
+            cand_item = None
             title_hint = (task.get("title") if task else "") or ""
 
             if "twitter.com" in url_s.lower() or "x.com" in url_s.lower():
@@ -5643,6 +6072,13 @@ class AppApi:
             os.makedirs(target_dir, exist_ok=True)
             cand_out_p = os.path.join(target_dir, f"{safe_t}.{cand_ext}")
 
+            ff_p = get_ffmpeg_path()
+            if cand_item is not None:
+                ok = self._download_stream_item_with_audio(cand_item, cand_out_p, ff_p=ff_p, task=task, is_audio=is_audio)
+                if ok and os.path.isfile(cand_out_p) and os.path.getsize(cand_out_p) > 1000:
+                    return {"title": safe_t, "filepath": cand_out_p}
+                return None
+
             def _prog_cb(downloaded, total_size, speed_bps):
                 if not task:
                     return
@@ -5662,7 +6098,9 @@ class AppApi:
                 ok = bool(self._download_googlevideo_stream(direct_u, cand_out_p, task=task))
 
             if ok and os.path.isfile(cand_out_p) and os.path.getsize(cand_out_p) > 1000:
-                return {"title": safe_t}
+                if not is_audio:
+                    _ensure_compatible_mp4_audio(cand_out_p, ff_p)
+                return {"title": safe_t, "filepath": cand_out_p}
             return None
         except Exception as e_soc:
             print(f"[Revs-Warn] _direct_social_download_fallback hatası: {e_soc}")
@@ -5725,6 +6163,9 @@ class AppApi:
                                 item_copy["direct_url"] = q_obj.get("direct_url", item_copy.get("direct_url", ""))
                                 item_copy["stream_audio_url"] = q_obj.get("stream_audio_url", "")
                                 item_copy["audio_url"] = q_obj.get("audio_url", q_obj.get("stream_audio_url", ""))
+                                item_copy["direct_audio_url"] = q_obj.get("direct_audio_url", "") if q_needs_aud else ""
+                                item_copy["audio_headers"] = dict(q_obj.get("audio_headers") or {}) if q_needs_aud else {}
+                                item_copy["video_headers"] = dict(q_obj.get("video_headers") or {})
                                 item_copy["needs_audio"] = q_needs_aud
                                 item_copy["has_audio"] = not q_needs_aud
                                 item_copy["has_embedded_audio"] = not q_needs_aud
@@ -6274,6 +6715,7 @@ class AppApi:
                     f"v_{q_id}",
                     fallbacks=v_fallbacks
                 )
+                best_aud_hdrs = dict((best_audio_fmt.get("http_headers") if best_audio_fmt else None) or base_headers)
                 qualities_list.append({
                     "id": q_id,
                     "label": q_label,
@@ -6284,6 +6726,9 @@ class AppApi:
                     "has_audio": not bool(needs_ext_audio),
                     "stream_audio_url": best_audio_proxy_url if needs_ext_audio else "",
                     "audio_url": best_audio_proxy_url if needs_ext_audio else "",
+                    "direct_audio_url": best_audio_direct_url if needs_ext_audio else "",
+                    "audio_headers": best_aud_hdrs if needs_ext_audio else {},
+                    "video_headers": dict(chosen_v.get("http_headers") or base_headers),
                     "ext": chosen_v.get("ext") or "mp4",
                     "vcodec": _format_vcodec_label(chosen_v, "avc1" if (chosen_v.get("ext") or "").lower() == "mp4" else "unknown"),
                     "is_hls": False
@@ -6303,6 +6748,7 @@ class AppApi:
                     v_mime = "video/webm" if fb_v.get("ext") == "webm" else "video/mp4"
                     v_proxy = _register_proxy(fb_v["url"], fb_v.get("http_headers") or base_headers, v_mime, fb_v.get("filesize") or fb_v.get("filesize_approx"), "v_fb")
                     h_val = fb_v.get("height") or 720
+                    best_aud_hdrs = dict((best_audio_fmt.get("http_headers") if best_audio_fmt else None) or base_headers)
                     qualities_list.append({
                         "id": f"{h_val}p",
                         "label": f"{h_val}p HD",
@@ -6313,6 +6759,9 @@ class AppApi:
                         "has_audio": not bool(needs_aud),
                         "stream_audio_url": best_audio_proxy_url if needs_aud else "",
                         "audio_url": best_audio_proxy_url if needs_aud else "",
+                        "direct_audio_url": best_audio_direct_url if needs_aud else "",
+                        "audio_headers": best_aud_hdrs if needs_aud else {},
+                        "video_headers": dict(fb_v.get("http_headers") or base_headers),
                         "ext": fb_v.get("ext") or "mp4",
                         "vcodec": _format_vcodec_label(fb_v, "avc1" if (fb_v.get("ext") or "").lower() == "mp4" else "unknown"),
                         "is_hls": False
@@ -6506,6 +6955,9 @@ class AppApi:
                     "url": selected_q["url"],
                     "stream_audio_url": selected_q.get("stream_audio_url") or "",
                     "audio_url": selected_q.get("audio_url") or selected_q.get("stream_audio_url") or "",
+                    "direct_audio_url": selected_q.get("direct_audio_url") or (best_audio_direct_url if selected_q.get("needs_audio") else ""),
+                    "audio_headers": dict(selected_q.get("audio_headers") or ({} if not selected_q.get("needs_audio") else ((best_audio_fmt.get("http_headers") if best_audio_fmt else None) or base_headers))),
+                    "video_headers": dict(selected_q.get("video_headers") or base_headers),
                     "has_embedded_audio": has_emb,
                     "has_audio": has_emb,
                     "needs_audio": bool(selected_q.get("needs_audio")),
@@ -7585,7 +8037,7 @@ class AppApi:
         try:
             target = _get_main_win()
             if target:
-                file_types = ('Netscape HTTP Cookie (*.txt)', 'Tüm Dosyalar (*.*)')
+                file_types = (tr_py("dlg_cookie_files"), tr_py("dlg_all_files"))
                 selected = target.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=False, file_types=file_types)
                 if selected and len(selected) > 0:
                     src_path = selected[0]
@@ -8324,7 +8776,7 @@ class AppApi:
                     return {
                         "running": False,
                         "empty_waiting": True,
-                        "message": "Başlatılacak bekleyen görev yok."
+                        "message": tr_py("queue_no_waiting")
                     }
                 self._is_queue_running = True
                 return {"running": True, "empty_waiting": False}
@@ -8545,7 +8997,7 @@ class AppApi:
 
             embed_sub_p = sub_embed_file if (sub_mode == "embed_and_file" and sub_embed_file and os.path.isfile(sub_embed_file)) else None
 
-            def _build_hls_ffmpeg_cmd(vid_in, aud_in=None, in_flags=None, sub_path=None, extra_out_flags=None):
+            def _build_hls_ffmpeg_cmd(vid_in, aud_in=None, in_flags=None, sub_path=None, extra_out_flags=None, force_fallback_audio_map=False, out_path=None):
                 cmd_l = [ff_p, "-y"]
                 if in_flags:
                     cmd_l.extend(in_flags)
@@ -8553,7 +9005,7 @@ class AppApi:
                 aud_idx = None
                 sub_idx = None
                 next_idx = 1
-                if aud_in:
+                if aud_in and not force_fallback_audio_map:
                     if in_flags:
                         cmd_l.extend(in_flags)
                     cmd_l.extend(["-i", aud_in])
@@ -8564,7 +9016,9 @@ class AppApi:
                     cmd_l.extend(["-i", sub_path])
                     sub_idx = next_idx
 
-                if aud_idx is not None:
+                if force_fallback_audio_map:
+                    cmd_l.extend(["-map", "0:v:0", "-map", "0:a:0?"])
+                elif aud_idx is not None:
                     cmd_l.extend(["-map", "0:v:0", "-map", "1:a:0"])
                 elif is_dual_audio_hls:
                     lang_map = "0:a:m:language:tur?" if pref_a_clean == "dub" else "0:a:m:language:eng?"
@@ -8593,7 +9047,7 @@ class AppApi:
                 ])
                 if extra_out_flags:
                     cmd_l.extend(extra_out_flags)
-                cmd_l.append(target_mp4)
+                cmd_l.append(out_path or target_mp4)
                 return cmd_l
 
             cflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -8814,6 +9268,37 @@ class AppApi:
                                     remux_cmd = _build_hls_ffmpeg_cmd(vid_prep["local_m3u8"], aud_in=aud_in_p, in_flags=local_in_flags, sub_path=None)
                                     r_proc = subprocess.run(remux_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900, creationflags=cflags)
                                 if r_proc.returncode == 0 and os.path.isfile(target_mp4) and os.path.getsize(target_mp4) > 10000:
+                                    # Çift-ses / dil etiketi eşleşmeme koruması: 0 ses akışı çıktıysa -map 0:v:0 -map 0:a:0? ile kurtar
+                                    if not _probe_audio_streams(target_mp4):
+                                        rec_tmp = f"{os.path.splitext(target_mp4)[0]}.revs_hls_audrec.mp4"
+                                        try:
+                                            rec_cmd = _build_hls_ffmpeg_cmd(
+                                                vid_prep["local_m3u8"],
+                                                aud_in=None,
+                                                in_flags=local_in_flags,
+                                                sub_path=embed_sub_p,
+                                                force_fallback_audio_map=True,
+                                                out_path=rec_tmp
+                                            )
+                                            rec_p = subprocess.run(rec_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900, creationflags=cflags)
+                                            if rec_p.returncode != 0 and embed_sub_p:
+                                                rec_cmd = _build_hls_ffmpeg_cmd(
+                                                    vid_prep["local_m3u8"],
+                                                    aud_in=None,
+                                                    in_flags=local_in_flags,
+                                                    sub_path=None,
+                                                    force_fallback_audio_map=True,
+                                                    out_path=rec_tmp
+                                                )
+                                                rec_p = subprocess.run(rec_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900, creationflags=cflags)
+                                            if rec_p.returncode == 0 and os.path.isfile(rec_tmp) and os.path.getsize(rec_tmp) > 10000 and _probe_audio_streams(rec_tmp):
+                                                os.replace(rec_tmp, target_mp4)
+                                        except Exception as e_hrec:
+                                            print(f"[Revs-Warn] HLS ses kurtarma hatası (paralel): {e_hrec}")
+                                        finally:
+                                            if os.path.exists(rec_tmp):
+                                                try: os.remove(rec_tmp)
+                                                except Exception: pass
                                     parallel_succeeded = True
                 except Exception as e_par:
                     print(f"[Revs-Warn] Paralel HLS motoru yedek FFmpeg'e düşüyor: {e_par}")
@@ -8930,6 +9415,38 @@ class AppApi:
                         _update_ffmpeg_mbps(0)
                         task["progress"] = 0.99
                 proc.wait()
+                # Yedek ağ FFmpeg dalında da 0 ses akışı çıktıysa -map 0:v:0 -map 0:a:0? ile ses kurtar
+                if os.path.isfile(target_mp4) and os.path.getsize(target_mp4) > 10000 and not task.get("_cancelled"):
+                    if not _probe_audio_streams(target_mp4):
+                        rec_tmp = f"{os.path.splitext(target_mp4)[0]}.revs_hls_audrec.mp4"
+                        try:
+                            rec_cmd = _build_hls_ffmpeg_cmd(
+                                best_video_m3u8,
+                                aud_in=None,
+                                in_flags=ff_in_flags,
+                                sub_path=embed_sub_p,
+                                force_fallback_audio_map=True,
+                                out_path=rec_tmp
+                            )
+                            rec_p = subprocess.run(rec_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900, creationflags=cflags)
+                            if rec_p.returncode != 0 and embed_sub_p:
+                                rec_cmd = _build_hls_ffmpeg_cmd(
+                                    best_video_m3u8,
+                                    aud_in=None,
+                                    in_flags=ff_in_flags,
+                                    sub_path=None,
+                                    force_fallback_audio_map=True,
+                                    out_path=rec_tmp
+                                )
+                                rec_p = subprocess.run(rec_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900, creationflags=cflags)
+                            if rec_p.returncode == 0 and os.path.isfile(rec_tmp) and os.path.getsize(rec_tmp) > 10000 and _probe_audio_streams(rec_tmp):
+                                os.replace(rec_tmp, target_mp4)
+                        except Exception as e_hrec2:
+                            print(f"[Revs-Warn] HLS ses kurtarma hatası (ağ): {e_hrec2}")
+                        finally:
+                            if os.path.exists(rec_tmp):
+                                try: os.remove(rec_tmp)
+                                except Exception: pass
             else:
                 stderr_tail = []
 
@@ -8941,6 +9458,7 @@ class AppApi:
                 return None
 
             if os.path.isfile(target_mp4) and os.path.getsize(target_mp4) > 10000:
+                _ensure_compatible_mp4_audio(target_mp4, ff_p)
                 # 2 Aşamalı Garantili Kapak (.jpg) Kaydetme:
                 # 1. Aşama: Poster/Backdrop URL indir (WebP -> RGB JPEG), 2. Aşama: FFmpeg 15sn/2sn Kare Yakalama Fallback
                 jpg_dst = os.path.join(item_folder, f"{safe_t or 'video'}.jpg")
@@ -9313,57 +9831,33 @@ class AppApi:
                 }]
             })
         elif not ff_p and not is_audio:
-            # FFmpeg yoksa video ve sesi ayrı indirip birleştiremez; doğrudan hazır MP4 seç
+            # FFmpeg yoksa video ve sesi ayrı indirip birleştiremez; ASLA video-only MP4 seçme
             task["speed"] = "FFmpeg gerekli - Ayarlardan kurun"
+            dl_fmt_str, dl_fmt_sort = _build_download_format_spec(fmt, has_ffmpeg=False)
             ydl_opts.update({
-                'format': 'best[ext=mp4]/best',
+                'format': dl_fmt_str,
+                'format_sort': dl_fmt_sort,
                 'merge_output_format': 'mp4'
             })
-        elif fmt in ("MP4_BEST", "MP4_2160", "2160p", "4k", "4K"):
+        else:
+            dl_fmt_str, dl_fmt_sort = _build_download_format_spec(fmt, has_ffmpeg=True)
             ydl_opts.update({
-                'format': 'bestvideo[vcodec!=none]+bestaudio[acodec!=none]/bestvideo+bestaudio/best',
-                'format_sort': ['res', 'vbr', 'fps', 'acodec:m4a', 'ext:mp4:m4a'],
-                'merge_output_format': 'mp4'
-            })
-        elif fmt in ("MP4_1440", "1440p", "2k", "2K"):
-            ydl_opts.update({
-                'format': 'bestvideo[height<=1440]+bestaudio/best[height<=1440]',
-                'format_sort': ['res:1440', 'vbr', 'fps', 'ext:mp4:m4a'],
-                'merge_output_format': 'mp4'
-            })
-        elif fmt in ("MP4_1080", "1080p", "1080"):
-            ydl_opts.update({
-                'format': 'bestvideo[height<=1080]+bestaudio/best[height<=1080]',
-                'format_sort': ['res:1080', 'vbr', 'fps', 'ext:mp4:m4a'],
-                'merge_output_format': 'mp4'
-            })
-        elif fmt in ("MP4_720", "720p", "720"):
-            ydl_opts.update({
-                'format': 'bestvideo[height<=720]+bestaudio/best[height<=720]',
-                'format_sort': ['res:720', 'vbr', 'fps', 'ext:mp4:m4a'],
-                'merge_output_format': 'mp4'
-            })
-        elif fmt in ("MP4_480", "480p", "480"):
-            ydl_opts.update({
-                'format': 'bestvideo[height<=480]+bestaudio/best[height<=480]/best',
-                'format_sort': ['res:480', 'vbr', 'fps', 'ext:mp4:m4a'],
-                'merge_output_format': 'mp4'
-            })
-        else: # MP4_BEST (Kesin 4K / 2K / 1080p - En Yüksek Çözünürlük Garantisi)
-            ydl_opts.update({
-                'format': 'bestvideo[vcodec!=none]+bestaudio[acodec!=none]/bestvideo+bestaudio/best',
-                'format_sort': ['res', 'vbr', 'fps', 'acodec:m4a', 'ext:mp4:m4a'],
+                'format': dl_fmt_str,
+                'format_sort': dl_fmt_sort,
                 'merge_output_format': 'mp4'
             })
 
         # Dizisol & HLS akışlarında paralel HLS motoru ve kalite eşleştirme
         is_dizisol_or_hls = _is_dizisol_or_hls_task(url, task)
         if is_dizisol_or_hls and not is_audio:
+            diz_fmt_str, diz_fmt_sort = _build_download_format_spec("MP4_1080", has_ffmpeg=bool(ff_p))
             ydl_opts.update({
-                'format': 'bestvideo[height<=1080]+bestaudio/best[height<=1080]/best',
-                'format_sort': ['res:1080', 'res', 'fps', 'br', 'size'],
+                'format': diz_fmt_str,
+                'format_sort': diz_fmt_sort,
                 'merge_output_format': 'mp4'
             })
+
+        dl_started_ts = time.time() - 2.0
 
         try:
             if task.get("_cancelled"):
@@ -9452,33 +9946,10 @@ class AppApi:
                         cli_cmd += ["-x", "--audio-format", "flac"]
                     else:
                         cli_cmd += ["--merge-output-format", "mp4"]
-                        if not ff_p:
-                            cli_cmd += ["-f", "best[ext=mp4]/best"]
-                        elif fmt in ("MP4_BEST", "MP4_2160", "2160p", "4k", "4K"):
-                            cli_cmd += [
-                                "-f", "bestvideo[vcodec!=none]+bestaudio[acodec!=none]/bestvideo+bestaudio/best",
-                                "--format-sort", "res,vbr,fps,acodec:m4a,ext:mp4:m4a"
-                            ]
-                        elif fmt in ("MP4_1440", "MP4_2K", "1440p", "2k", "2K"):
-                            cli_cmd += [
-                                "-f", "bestvideo[height<=1440]+bestaudio/best[height<=1440]",
-                                "--format-sort", "res:1440,vbr,fps,ext:mp4:m4a"
-                            ]
-                        elif fmt in ("MP4_1080", "1080p", "1080"):
-                            cli_cmd += [
-                                "-f", "bestvideo[height<=1080]+bestaudio/best[height<=1080]",
-                                "--format-sort", "res:1080,vbr,fps,ext:mp4:m4a"
-                            ]
-                        elif fmt in ("MP4_720", "720p", "720"):
-                            cli_cmd += [
-                                "-f", "bestvideo[height<=720]+bestaudio/best[height<=720]",
-                                "--format-sort", "res:720,vbr,fps,ext:mp4:m4a"
-                            ]
-                        else:
-                            cli_cmd += [
-                                "-f", "bestvideo+bestaudio/best",
-                                "--format-sort", "res,vbr,fps,ext:mp4:m4a"
-                            ]
+                        cli_fmt_str, cli_fmt_sort = _build_download_format_spec(fmt, has_ffmpeg=bool(ff_p))
+                        cli_cmd += ["-f", cli_fmt_str]
+                        if cli_fmt_sort:
+                            cli_cmd += ["--format-sort", ",".join(cli_fmt_sort)]
                     cli_cmd.append(url)
                     proc = None
                     try:
@@ -9548,14 +10019,13 @@ class AppApi:
                     resolved_cand = self.resolve_stream_media(url, mode="audio" if is_audio else "video")
                     if resolved_cand and resolved_cand.get("success") and resolved_cand.get("item"):
                         cand_item = resolved_cand["item"]
-                        direct_target_u = cand_item.get("direct_url") or cand_item.get("url")
                         cand_ext = "m4a" if is_audio else "mp4"
                         cand_filename = f"{task.get('title') or 'Medya'}.{cand_ext}"
                         cand_safe_file = re.sub(r'[\\/*?:"<>|]', "", cand_filename).strip()
                         cand_out_p = os.path.join(out_dir, cand_safe_file)
-                        dl_ok = self._download_googlevideo_stream(direct_target_u, cand_out_p, task=task)
+                        dl_ok = self._download_stream_item_with_audio(cand_item, cand_out_p, ff_p=ff_p, task=task, is_audio=is_audio)
                         if dl_ok and os.path.isfile(cand_out_p) and os.path.getsize(cand_out_p) > 1000:
-                            info = {"title": task.get("title") or "Medya İndirildi"}
+                            info = {"title": task.get("title") or "Medya İndirildi", "filepath": cand_out_p}
                 except Exception as e_gv:
                     print(f"[Revs-Warn] _execute_download googlevideo akış hatası: {e_gv}")
             if not info and not task.get("_cancelled"):
@@ -9563,6 +10033,38 @@ class AppApi:
             if info:
                 if info.get("title") and info.get("title") != "play":
                     task["title"] = info["title"]
+
+                # İndirme sonrası tüm yeni MP4 dosyalarında ses kodeği uyumluluğunu (Opus/Vorbis/FLAC -> AAC 192k) doğrula
+                if not is_audio and ff_p:
+                    try:
+                        mp4_candidates = set()
+                        if isinstance(info, dict):
+                            for k_fp in ("filepath", "_filename"):
+                                v_fp = info.get(k_fp)
+                                if v_fp and isinstance(v_fp, str):
+                                    if os.path.isfile(v_fp) and v_fp.lower().endswith(".mp4"):
+                                        mp4_candidates.add(os.path.abspath(v_fp))
+                                    alt_mp4 = os.path.splitext(v_fp)[0] + ".mp4"
+                                    if os.path.isfile(alt_mp4):
+                                        mp4_candidates.add(os.path.abspath(alt_mp4))
+                            for rd in (info.get("requested_downloads") or []):
+                                if isinstance(rd, dict):
+                                    rd_fp = rd.get("filepath") or rd.get("_filename")
+                                    if rd_fp and isinstance(rd_fp, str) and os.path.isfile(rd_fp) and rd_fp.lower().endswith(".mp4"):
+                                        mp4_candidates.add(os.path.abspath(rd_fp))
+                        for root_d, _dirs, files_d in os.walk(out_dir):
+                            for fn_d in files_d:
+                                if fn_d.lower().endswith(".mp4") and ".revs_" not in fn_d.lower():
+                                    full_d = os.path.join(root_d, fn_d)
+                                    try:
+                                        if os.path.getmtime(full_d) >= dl_started_ts and os.path.getsize(full_d) > 1024:
+                                            mp4_candidates.add(os.path.abspath(full_d))
+                                    except Exception:
+                                        pass
+                        for mp4_p in mp4_candidates:
+                            _ensure_compatible_mp4_audio(mp4_p, ff_p)
+                    except Exception as e_ac:
+                        print(f"[Revs-Warn] _execute_download ses kodeği uyumluluk kontrol hatası: {e_ac}")
 
                 # Gerçek indirilen dosya çözünürlüğünü tespit et
                 res_str = _probe_video_resolution(None, info=info)
@@ -10200,7 +10702,7 @@ class AppApi:
             f = window.create_file_dialog(
                 webview.OPEN_DIALOG,
                 allow_multiple=False,
-                file_types=('Medya Dosyalari (*.mp4;*.mp3;*.wav;*.flac;*.mkv;*.webm;*.avi;*.mov)', 'Tum Dosyalar (*.*)')
+                file_types=(tr_py("dlg_media_files"), tr_py("dlg_all_files"))
             )
             if f and len(f) > 0:
                 p = f[0]
@@ -10241,7 +10743,7 @@ class AppApi:
             f = window.create_file_dialog(
                 webview.OPEN_DIALOG,
                 allow_multiple=False,
-                file_types=('Altyazı Dosyaları (*.srt;*.vtt)', 'Tüm Dosyalar (*.*)')
+                file_types=(tr_py("dlg_sub_files"), tr_py("dlg_all_files"))
             )
             if f and len(f) > 0:
                 p = f[0]
@@ -11038,7 +11540,7 @@ class AppApi:
 
                     tools_dir = os.path.join(DEFAULT_DOWNLOAD_DIR, "Tools")
                     os.makedirs(tools_dir, exist_ok=True)
-                    self._comp_tasks["ffmpeg"] = {"status": "FFmpeg resmi paketi indiriliyor...", "pct": 35, "done": False}
+                    self._comp_tasks["ffmpeg"] = {"status": tr_py("comp_ffmpeg_dl"), "pct": 35, "done": False}
                     # Gyan essentials (~100MB, stabil ve hızlı) öncelikli
                     mirror_url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
                     zip_url = "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
@@ -11047,7 +11549,7 @@ class AppApi:
                     try:
                         safe_download_file(mirror_url, tmp_zip, timeout=360)
                     except Exception:
-                        self._comp_tasks["ffmpeg"] = {"status": "Alternatif sunucudan indiriliyor...", "pct": 50, "done": False}
+                        self._comp_tasks["ffmpeg"] = {"status": tr_py("comp_ffmpeg_alt"), "pct": 50, "done": False}
                         safe_download_file(zip_url, tmp_zip, timeout=360)
 
                     self._comp_tasks["ffmpeg"] = {"status": "Arşivden çıkarılıyor...", "pct": 80, "done": False}
@@ -11092,7 +11594,7 @@ class AppApi:
                         if res.returncode == 0:
                             self._comp_tasks["vlc"] = {"status": "VLC başarıyla kuruldu!", "pct": 100, "done": True}
                             return
-                    self._comp_tasks["vlc"] = {"status": "VLC resmi indiriciyle indiriliyor...", "pct": 60, "done": False}
+                    self._comp_tasks["vlc"] = {"status": tr_py("comp_vlc_dl"), "pct": 60, "done": False}
                     vlc_url = "https://get.videolan.org/vlc/last/win64/vlc-3.0.21-win64.exe"
                     tools_dir = os.path.join(DEFAULT_DOWNLOAD_DIR, "Tools")
                     os.makedirs(tools_dir, exist_ok=True)
@@ -11116,7 +11618,7 @@ class AppApi:
                     tools_dir = os.path.join(self._settings.get("download_dir") or DEFAULT_DOWNLOAD_DIR, "Tools")
                     os.makedirs(tools_dir, exist_ok=True)
                     ytdlp_exe = os.path.join(tools_dir, "yt-dlp.exe")
-                    self._comp_tasks["ytdlp"] = {"status": "Bağımsız yt-dlp.exe indiriliyor...", "pct": 70, "done": False}
+                    self._comp_tasks["ytdlp"] = {"status": tr_py("comp_ytdlp_dl"), "pct": 70, "done": False}
                     try:
                         safe_download_file("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe", ytdlp_exe, timeout=120)
                     except Exception:
@@ -11159,7 +11661,7 @@ class AppApi:
                     tools_dir = os.path.join(DEFAULT_DOWNLOAD_DIR, "Tools")
                     os.makedirs(tools_dir, exist_ok=True)
                     installer = os.path.join(tools_dir, "MicrosoftEdgeWebview2Setup.exe")
-                    self._comp_tasks["webview2"] = {"status": "Microsoft kurulum paketi indiriliyor...", "pct": 50, "done": False}
+                    self._comp_tasks["webview2"] = {"status": tr_py("comp_wv2_dl"), "pct": 50, "done": False}
                     wv_url = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
                     safe_download_file(wv_url, installer, timeout=120)
                     self._comp_tasks["webview2"] = {"status": "Sessiz kuruluyor...", "pct": 80, "done": False}
@@ -11243,7 +11745,21 @@ class AppApi:
         res["is_dynamic_port"] = (SERVER_PORT != 48750)
         res["session_token"] = _LOCAL_SESSION_TOKEN
         res["revs_token"] = _LOCAL_SESSION_TOKEN
+        lang_pref = str(res.get("language") or DEFAULT_SETTINGS["language"]).strip().lower()
+        if lang_pref not in ("auto", "tr", "en"):
+            lang_pref = "auto"
+        res["language"] = lang_pref
+        res["effective_language"] = resolve_effective_language(lang_pref)
         return res
+
+    def resolve_language(self, lang_pref="auto"):
+        pref = str(lang_pref or "auto").strip().lower()
+        if pref not in ("auto", "tr", "en"):
+            pref = "auto"
+        return {
+            "language": pref,
+            "effective_language": resolve_effective_language(pref),
+        }
 
     def save_settings(self, new_settings):
         if not isinstance(new_settings, dict):
@@ -11298,7 +11814,7 @@ class AppApi:
         try:
             target = _get_main_win()
             if target:
-                file_types = ('Görsel Dosyaları (*.png;*.jpg;*.jpeg;*.webp;*.gif)', 'Tüm Dosyalar (*.*)')
+                file_types = (tr_py("dlg_image_files"), tr_py("dlg_all_files"))
                 selected = target.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=False, file_types=file_types)
                 if selected and len(selected) > 0:
                     src_path = selected[0]

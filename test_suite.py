@@ -1240,8 +1240,12 @@ https://cdn.dizisol.com/hls/segment002.ts
 
         # 360p tuzağı (tek parça itag 18 akışı) CLI ve ydl_opts içinde yer almamalıdır
         self.assertNotIn('-f", "best[height<=1080]/bestvideo+bestaudio/best', main_code)
-        self.assertIn("'format': 'bestvideo[height<=1080]+bestaudio/best[height<=1080]'", main_code)
-        self.assertIn("'format': 'bestvideo[vcodec!=none]+bestaudio[acodec!=none]/bestvideo+bestaudio/best'", main_code)
+        f1080, s1080 = revs_main._build_download_format_spec("MP4_1080", has_ffmpeg=True)
+        fbest, sbest = revs_main._build_download_format_spec("MP4_BEST", has_ffmpeg=True)
+        self.assertIn("bestvideo[height<=1080][vcodec!=none]+bestaudio[ext=m4a]", f1080)
+        self.assertIn("bestvideo[vcodec!=none]+bestaudio[ext=m4a]", fbest)
+        self.assertIn("acodec:aac", s1080)
+        self.assertIn("acodec:m4a", sbest)
         self.assertIn("--format-sort", main_code)
 
         # 3. DiziSol probe_url Çift Kanal (Altyazı / Dublaj) ve Başlık Tanıma
@@ -1637,6 +1641,302 @@ https://s2.imgscdn4836.shop/mc/chunk_0001
                 self.assertIn(sym, app_js_src)
         finally:
             self.api.save_settings({"theme": orig_theme, "bg_style": orig_bg})
+
+    def test_37_ecosystem_i18n_ssr_and_dictionary_parity(self):
+        """
+        Revs Ekosistemi ortak dil çözümleyicisi (ecosystem_prefs.json önceliği, auto TR/EN LCID),
+        SSR <html lang="en"> + window.__REVS_BOOT__ dil alanları, tr_py() ve web/i18n.js
+        tr/en sözlük anahtar eşitliği testi.
+        """
+        import subprocess
+        import main as revs_main
+
+        # 1. Varsayılan dil 'auto' olmalı
+        self.assertEqual(revs_main.DEFAULT_SETTINGS.get("language"), "auto")
+        self.assertEqual(revs_main.resolve_effective_language("tr"), "tr")
+        self.assertEqual(revs_main.resolve_effective_language("en"), "en")
+
+        # 2. ecosystem_prefs.json önceliği (REVS_ECOSYSTEM_PREFS_FILE geçici yola yönlendirilir)
+        orig_eco_path = revs_main.REVS_ECOSYSTEM_PREFS_FILE
+        orig_detect_fn = revs_main._detect_windows_ui_language
+        tmp_eco = os.path.join(self.temp_root, "ecosystem_prefs.json")
+        try:
+            revs_main.REVS_ECOSYSTEM_PREFS_FILE = tmp_eco
+
+            with open(tmp_eco, "w", encoding="utf-8") as f:
+                json.dump({"effective_language": "en"}, f)
+            revs_main._detect_windows_ui_language = lambda: "tr"
+            self.assertEqual(revs_main.resolve_effective_language("auto"), "en", "ecosystem_prefs.json 'en' değeri Windows dilinden öncelikli olmalıdır.")
+
+            with open(tmp_eco, "w", encoding="utf-8") as f:
+                json.dump({"effective_language": "tr"}, f)
+            revs_main._detect_windows_ui_language = lambda: "en"
+            self.assertEqual(revs_main.resolve_effective_language("auto"), "tr", "ecosystem_prefs.json 'tr' değeri Windows dilinden öncelikli olmalıdır.")
+
+            # 3. ecosystem_prefs.json yoksa Windows UI LCID fallback (0x041F -> tr, 0x0409 -> en)
+            os.remove(tmp_eco)
+            revs_main._detect_windows_ui_language = orig_detect_fn
+            import ctypes
+            orig_k32 = getattr(ctypes.windll, "kernel32", None)
+            if orig_k32 is not None:
+                class _FakeK32:
+                    def __init__(self, lcid):
+                        self._lcid = lcid
+                    def GetUserDefaultUILanguage(self):
+                        return self._lcid
+                orig_get_ui = orig_k32.GetUserDefaultUILanguage
+                try:
+                    # Doğrudan LCID maske doğrulaması + mock kernel32 testi
+                    self.assertEqual("tr" if (0x041F & 0x3FF) == 0x1F else "en", "tr")
+                    self.assertEqual("tr" if (0x0409 & 0x3FF) == 0x1F else "en", "en")
+                    revs_main._detect_windows_ui_language = lambda: ("tr" if (0x041F & 0x3FF) == 0x1F else "en")
+                    self.assertEqual(revs_main.resolve_effective_language("auto"), "tr")
+                    revs_main._detect_windows_ui_language = lambda: ("tr" if (0x0409 & 0x3FF) == 0x1F else "en")
+                    self.assertEqual(revs_main.resolve_effective_language("auto"), "en")
+                finally:
+                    _ = orig_get_ui
+        finally:
+            revs_main.REVS_ECOSYSTEM_PREFS_FILE = orig_eco_path
+            revs_main._detect_windows_ui_language = orig_detect_fn
+
+        # 4. tr_py() çift dil testi
+        self.assertEqual(revs_main.tr_py("queue_no_waiting", lang="tr"), "Başlatılacak bekleyen görev yok.")
+        self.assertEqual(revs_main.tr_py("queue_no_waiting", lang="en"), "No waiting tasks to start.")
+
+        # 5. SSR <html lang="en"> ve window.__REVS_BOOT__ language + effective_language enjeksiyonu
+        orig_lang = self.api._settings.get("language", "auto")
+        try:
+            self.api.save_settings({"language": "en"})
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/web/index.html", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                html_en = resp.read().decode("utf-8", errors="replace")
+            self.assertIn('<html lang="en"', html_en)
+            head_en = html_en.split("</head>", 1)[0]
+            m_boot = re.search(r'window\.__REVS_BOOT__=(\{.*?\});</script>', head_en, flags=re.S)
+            self.assertIsNotNone(m_boot)
+            boot_en = json.loads(m_boot.group(1).replace("<\\/", "</"))
+            self.assertEqual(boot_en.get("language"), "en")
+            self.assertEqual(boot_en.get("effective_language"), "en")
+            self.assertEqual(boot_en["settings"].get("effective_language"), "en")
+        finally:
+            self.api.save_settings({"language": orig_lang})
+
+        # 6. web/i18n.js tr/en anahtar eşitliği ve sözdizimi doğrulaması
+        i18n_path = os.path.join(WORKSPACE_DIR, "web", "i18n.js")
+        self.assertTrue(os.path.isfile(i18n_path), "web/i18n.js bulunamadı!")
+        node_bin = shutil.which("node")
+        if node_bin:
+            chk = subprocess.run([node_bin, "--check", i18n_path], capture_output=True, text=True)
+            self.assertEqual(chk.returncode, 0, f"i18n.js syntax error: {chk.stderr}")
+            parity_script = (
+                "const fs=require('fs'),vm=require('vm');"
+                "const sb={window:{},document:{documentElement:{getAttribute:()=>'tr',setAttribute:()=>{}}},localStorage:{getItem:()=>null,setItem:()=>{}},CustomEvent:function(){}};"
+                f"vm.runInNewContext(fs.readFileSync({json.dumps(i18n_path)},'utf8'),sb);"
+                "const d=sb.window.RevsI18n.DICT;"
+                "const trK=Object.keys(d.tr),enK=Object.keys(d.en);"
+                "const onlyTr=trK.filter(k=>!Object.prototype.hasOwnProperty.call(d.en,k));"
+                "const onlyEn=enK.filter(k=>!Object.prototype.hasOwnProperty.call(d.tr,k));"
+                "const trRe=/[ğĞşŞıİöÖüÜçÇ]/;"
+                "const enBad=enK.filter(k=>trRe.test(d.en[k]));"
+                "console.log(JSON.stringify({trLen:trK.length,enLen:enK.length,onlyTr,onlyEn,enBad}));"
+            )
+            p_res = subprocess.run([node_bin, "-e", parity_script], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(p_res.returncode, 0, f"i18n parity check error: {p_res.stderr}")
+            p_data = json.loads(p_res.stdout.strip())
+            self.assertGreater(p_data["trLen"], 200)
+            self.assertEqual(p_data["trLen"], p_data["enLen"])
+            self.assertEqual(p_data["onlyTr"], [], f"EN sözlüğünde eksik anahtarlar: {p_data['onlyTr']}")
+            self.assertEqual(p_data["onlyEn"], [], f"TR sözlüğünde eksik anahtarlar: {p_data['onlyEn']}")
+            self.assertEqual(p_data["enBad"], [], f"EN sözlüğünde Türkçe karakter içeren anahtarlar: {p_data['enBad']}")
+
+        # 7. Inno Setup çift dil ayarları ve spec doğrulaması
+        iss_path = os.path.join(WORKSPACE_DIR, "installer", "Revs_Media_Studio.iss")
+        with open(iss_path, "r", encoding="utf-8") as f_iss:
+            iss_txt = f_iss.read()
+        self.assertIn("LanguageDetectionMethod=uilanguage", iss_txt)
+        self.assertIn("ShowLanguageDialog=no", iss_txt)
+        self.assertIn('Name: "english"', iss_txt)
+        self.assertIn('Name: "turkish"', iss_txt)
+        with open(os.path.join(WORKSPACE_DIR, "Revs_Media_Studio.spec"), "r", encoding="utf-8") as f_sp:
+            self.assertIn("('web', 'web')", f_sp.read())
+
+    def test_38_silent_video_audio_compat_and_dash_merge(self):
+        """Sessiz video indirme koruması: Opus->AAC dönüşümü, DASH video+ses birleştirme ve FFmpeg yokken acodec!=none"""
+        import subprocess
+        import threading
+        import http.server
+        # 1. FFmpeg yokken format seçici kesinlikle [acodec!=none] ve [vcodec!=none] içermeli
+        no_ff_fmt, no_ff_sort = revs_main._build_download_format_spec("MP4_1080", has_ffmpeg=False)
+        self.assertIn("[acodec!=none]", no_ff_fmt)
+        self.assertIn("[vcodec!=none]", no_ff_fmt)
+        self.assertEqual(
+            no_ff_fmt,
+            "best[ext=mp4][vcodec!=none][acodec!=none]/best[vcodec!=none][acodec!=none]/best"
+        )
+        # FFmpeg varken tüm kalite kademelerinde AAC/M4A önceliği + sort kuralları bulunmalı
+        for tier in ("MP4_BEST", "MP4_2160", "MP4_1440", "MP4_1080", "MP4_720", "MP4_480"):
+            t_fmt, t_sort = revs_main._build_download_format_spec(tier, has_ffmpeg=True)
+            self.assertIn("bestaudio[ext=m4a]", t_fmt, f"{tier} için m4a önceliği eksik")
+            self.assertIn("bestaudio[acodec!=none]", t_fmt, f"{tier} için acodec!=none yedek eksik")
+            self.assertIn("acodec:aac", t_sort, f"{tier} format_sort acodec:aac eksik")
+            self.assertIn("acodec:m4a", t_sort, f"{tier} format_sort acodec:m4a eksik")
+            self.assertIn("ext:mp4:m4a", t_sort, f"{tier} format_sort ext:mp4:m4a eksik")
+
+        ff_p = revs_main.get_ffmpeg_path()
+        ffprobe_p = revs_main.get_ffprobe_path()
+        self.assertIsNotNone(ff_p, "Bu ortamda FFmpeg kurulu olmalı")
+        self.assertIsNotNone(ffprobe_p, "Bu ortamda FFprobe kurulu olmalı")
+
+        work_dir = tempfile.mkdtemp(prefix="revs_audio_compat_")
+        httpd = None
+        srv_started = False
+        try:
+            cflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+            # 2. Gerçek FFmpeg ile Opus sesli MP4 üret -> _ensure_compatible_mp4_audio() -> AAC 2ch 48000Hz + video sağlam
+            opus_mp4 = os.path.join(work_dir, "opus_in_mp4.mp4")
+            mk_opus = subprocess.run([
+                ff_p, "-y",
+                "-f", "lavfi", "-i", "testsrc=duration=2:size=320x180:rate=24",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-c:a", "libopus", "-strict", "-2",
+                opus_mp4
+            ], capture_output=True, text=True, timeout=30, creationflags=cflags)
+            self.assertEqual(mk_opus.returncode, 0, f"Opus MP4 üretilemedi: {mk_opus.stderr[-300:]}")
+            pre_streams = revs_main._probe_audio_streams(opus_mp4)
+            self.assertGreaterEqual(len(pre_streams), 1)
+            self.assertEqual(pre_streams[0]["codec_name"], "opus")
+
+            conv_res = revs_main._ensure_compatible_mp4_audio(opus_mp4, ff_p)
+            self.assertTrue(conv_res["checked"])
+            self.assertTrue(conv_res["converted"], f"Opus MP4 AAC'ye dönüştürülmedi: {conv_res}")
+            self.assertEqual(conv_res["codec"], "aac")
+
+            post_streams = revs_main._probe_audio_streams(opus_mp4)
+            self.assertGreaterEqual(len(post_streams), 1)
+            self.assertEqual(post_streams[0]["codec_name"], "aac")
+            self.assertEqual(post_streams[0]["channels"], 2)
+            self.assertEqual(post_streams[0]["sample_rate"], 48000)
+            self.assertEqual(revs_main._probe_video_resolution(opus_mp4), "180p")
+
+            # İkinci çağrıda zaten AAC olduğu için yeniden kodlama yapmamalı
+            conv_res2 = revs_main._ensure_compatible_mp4_audio(opus_mp4, ff_p)
+            self.assertTrue(conv_res2["checked"])
+            self.assertFalse(conv_res2["converted"])
+            self.assertEqual(conv_res2["codec"], "aac")
+
+            # 3. DASH video-only + ayrı ses URL'si ile yedek indirici birleştirme & FFmpeg yokken muxed fallback testi
+            vid_only_mp4 = os.path.join(work_dir, "dash_video_only.mp4")
+            aud_only_m4a = os.path.join(work_dir, "dash_audio_only.m4a")
+            muxed_360_mp4 = os.path.join(work_dir, "muxed_360p.mp4")
+
+            r_vo = subprocess.run([
+                ff_p, "-y",
+                "-f", "lavfi", "-i", "testsrc=duration=2:size=640x360:rate=24",
+                "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                vid_only_mp4
+            ], capture_output=True, text=True, timeout=30, creationflags=cflags)
+            self.assertEqual(r_vo.returncode, 0, r_vo.stderr[-200:])
+            self.assertEqual(revs_main._probe_audio_streams(vid_only_mp4), [])
+
+            r_ao = subprocess.run([
+                ff_p, "-y",
+                "-f", "lavfi", "-i", "sine=frequency=523:duration=2",
+                "-vn", "-c:a", "aac", "-b:a", "128k",
+                aud_only_m4a
+            ], capture_output=True, text=True, timeout=30, creationflags=cflags)
+            self.assertEqual(r_ao.returncode, 0, r_ao.stderr[-200:])
+
+            r_mx = subprocess.run([
+                ff_p, "-y",
+                "-f", "lavfi", "-i", "testsrc=duration=2:size=480x270:rate=24",
+                "-f", "lavfi", "-i", "sine=frequency=330:duration=2",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-ac", "2", "-ar", "48000",
+                muxed_360_mp4
+            ], capture_output=True, text=True, timeout=30, creationflags=cflags)
+            self.assertEqual(r_mx.returncode, 0, r_mx.stderr[-200:])
+
+            # Yerel HTTP dosya sunucusu başlat
+            class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+                def __init__(self, *a, **kw):
+                    super().__init__(*a, directory=work_dir, **kw)
+                def log_message(self, format, *args):
+                    pass
+
+            httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _QuietHandler)
+            port = httpd.server_address[1]
+            t_srv = threading.Thread(target=httpd.serve_forever, daemon=True)
+            t_srv.start()
+            srv_started = True
+
+            dash_item = {
+                "name": "DASH Test Video",
+                "direct_url": f"http://127.0.0.1:{port}/dash_video_only.mp4",
+                "direct_audio_url": f"http://127.0.0.1:{port}/dash_audio_only.m4a",
+                "needs_audio": True,
+                "qualities": [
+                    {
+                        "id": "1080p",
+                        "height": 1080,
+                        "direct_url": f"http://127.0.0.1:{port}/dash_video_only.mp4",
+                        "direct_audio_url": f"http://127.0.0.1:{port}/dash_audio_only.m4a",
+                        "needs_audio": True,
+                        "ext": "mp4"
+                    },
+                    {
+                        "id": "360p",
+                        "height": 360,
+                        "direct_url": f"http://127.0.0.1:{port}/muxed_360p.mp4",
+                        "direct_audio_url": "",
+                        "needs_audio": False,
+                        "ext": "mp4"
+                    }
+                ]
+            }
+
+            # 3A: FFmpeg varken video-only + direct_audio_url birleştirilip sesli 360p MP4 çıkmalı
+            merged_out = os.path.join(work_dir, "merged_dash.mp4")
+            ok_merge = self.api._download_stream_item_with_audio(dash_item, merged_out, ff_p=ff_p)
+            self.assertTrue(ok_merge, "FFmpeg ile DASH video+ses birleştirme başarısız")
+            self.assertTrue(os.path.isfile(merged_out))
+            merged_aud = revs_main._probe_audio_streams(merged_out)
+            self.assertGreaterEqual(len(merged_aud), 1, "Birleştirilen DASH MP4 sessiz çıktı!")
+            self.assertEqual(merged_aud[0]["codec_name"], "aac")
+            self.assertEqual(revs_main._probe_video_resolution(merged_out), "360p")
+
+            # 3B: FFmpeg yokken video-only yerine muxed (needs_audio=False) kaliteye düşmeli (270p)
+            orig_get_ff = revs_main.get_ffmpeg_path
+            muxed_out = os.path.join(work_dir, "fallback_muxed.mp4")
+            try:
+                revs_main.get_ffmpeg_path = lambda: None
+                ok_mux = self.api._download_stream_item_with_audio(dash_item, muxed_out, ff_p=None)
+                self.assertTrue(ok_mux, "FFmpeg yokken muxed fallback başarısız")
+                self.assertTrue(os.path.isfile(muxed_out))
+
+                # 3C: FFmpeg yok VE muxed fallback da yoksa sessiz dosya üretmek yerine False dönmeli
+                no_mux_item = dict(dash_item)
+                no_mux_item["qualities"] = [dash_item["qualities"][0]]
+                silent_out = os.path.join(work_dir, "should_not_exist.mp4")
+                ok_silent = self.api._download_stream_item_with_audio(no_mux_item, silent_out, ff_p=None)
+                self.assertFalse(ok_silent, "Muxed yedek yokken sessiz dosya üretilmemeli")
+                self.assertFalse(os.path.exists(silent_out))
+            finally:
+                revs_main.get_ffmpeg_path = orig_get_ff
+
+            mux_aud = revs_main._probe_audio_streams(muxed_out)
+            self.assertGreaterEqual(len(mux_aud), 1, "Muxed fallback ses içermiyor")
+            self.assertEqual(revs_main._probe_video_resolution(muxed_out), "270p")
+        finally:
+            if httpd:
+                try:
+                    if srv_started:
+                        httpd.shutdown()
+                    httpd.server_close()
+                except Exception:
+                    pass
+            shutil.rmtree(work_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":

@@ -2296,6 +2296,139 @@ class E2ERunner:
 
             self.run_scenario("S10_SettingsThemesStressAnd2K", s10)
 
+            # ---- S11: İngilizce (EN) Dil Geçişi, 1280x800 & 2560x1440 Taşma ve Çeviri Denetimi ----
+            def s11(checks, bugs):
+                # 1. Ayarlar > Genel sekmesine geç ve dili anlık olarak 'en' seç
+                page.set_viewport_size({"width": 1280, "height": 800})
+                page.wait_for_timeout(250)
+                self.switch_tab_click(page, "tab-ayarlar")
+                page.locator('.settings-nav-btn[data-settings-sub="sub-genel"]').click()
+                page.wait_for_timeout(250)
+
+                lang_sel = page.locator("#setting-language")
+                lang_sel_vis = lang_sel.is_visible()
+                if lang_sel_vis:
+                    lang_sel.select_option("en")
+                    page.wait_for_timeout(400)
+
+                en_state = page.evaluate("""() => ({
+                    htmlLang: document.documentElement.getAttribute('lang'),
+                    apiLang: window.RevsI18n ? window.RevsI18n.getLang() : '',
+                    navHome: (document.querySelector('#nav-item-anasayfa span') || {}).textContent || '',
+                })""")
+                checks.append({
+                    "label": "İngilizce (en) moda sayfa yenilemeden anlık geçiş",
+                    "ok": lang_sel_vis and en_state["htmlLang"] == "en" and en_state["apiLang"] == "en" and en_state["navHome"].strip() == "Home",
+                    "detail": str(en_state),
+                })
+
+                # Görünür UI içinde (Türkçe dil etiketi, medya dosya adları ve [data-i18n-skip] hariç) Türkçe karakter taraması
+                audit_tr_js = """() => {
+                    const trRe = /[ğĞşŞıİöÖüÜçÇ]/;
+                    const leaks = [];
+                    const isVisible = (el) => {
+                        if (!el) return false;
+                        const st = getComputedStyle(el);
+                        if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) return false;
+                        const r = el.getBoundingClientRect();
+                        return r.width > 0 && r.height > 0;
+                    };
+                    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+                    let node;
+                    while ((node = walker.nextNode())) {
+                        const txt = (node.nodeValue || '').replace(/\\s+/g, ' ').trim();
+                        if (!txt || !trRe.test(txt)) continue;
+                        const el = node.parentElement;
+                        if (!el) continue;
+                        const tag = el.tagName;
+                        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'OPTION') continue;
+                        if (el.closest('[data-i18n-skip]')) continue;
+                        if (el.closest('#toast')) continue;
+                        if (txt.includes('Türkçe')) continue;
+                        if (/\\.(mp4|mp3|wav|flac|mkv|webm|srt|vtt|png|jpg)$/i.test(txt)) continue;
+                        if (/E2E_|Test_Dizisi|Bolum_|Sarki_|DiziSol|Barış Özcan|Örnek|Mock/i.test(txt)) continue;
+                        if (!isVisible(el)) continue;
+                        // Ensure ancestor tab/modal is actually visible
+                        const tab = el.closest('.tab-pane');
+                        if (tab && !tab.classList.contains('active')) continue;
+                        const sub = el.closest('.settings-subpage');
+                        if (sub && !sub.classList.contains('active')) continue;
+                        const modal = el.closest('.modal-overlay, .modal');
+                        if (modal && getComputedStyle(modal).display === 'none') continue;
+                        leaks.push({
+                            tag: el.tagName,
+                            id: el.id || '',
+                            cls: (typeof el.className === 'string' ? el.className : '').slice(0, 40),
+                            text: txt.slice(0, 90)
+                        });
+                    }
+                    return {
+                        horizOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+                        sw: document.documentElement.scrollWidth,
+                        vw: window.innerWidth,
+                        leaks: leaks.slice(0, 25),
+                    };
+                }"""
+
+                main_tabs = [
+                    "tab-anasayfa", "tab-kanallar", "tab-kutuphane", "tab-indirici",
+                    "tab-kuyruk", "tab-muzik", "tab-sinema", "tab-ekolayzer",
+                    "tab-obs", "tab-ayarlar",
+                ]
+                settings_subs = ["sub-genel", "sub-temalar", "sub-discord", "sub-kisayollar", "sub-bilesenler"]
+
+                for vp_w, vp_h, vp_tag in [(1280, 800, "1280x800"), (2560, 1440, "2560x1440")]:
+                    page.set_viewport_size({"width": vp_w, "height": vp_h})
+                    page.wait_for_timeout(250)
+                    vp_overflows = []
+                    vp_leaks = []
+
+                    for tb in main_tabs:
+                        self.switch_tab_click(page, tb)
+                        page.wait_for_timeout(180)
+                        if tb == "tab-ayarlar":
+                            for sub_id in settings_subs:
+                                page.locator(f'.settings-nav-btn[data-settings-sub="{sub_id}"]').click()
+                                page.wait_for_timeout(200)
+                                aud = page.evaluate(audit_tr_js)
+                                if aud["horizOverflow"]:
+                                    vp_overflows.append(f"{tb}/{sub_id} ({aud['sw']}>{aud['vw']})")
+                                for lk in aud["leaks"]:
+                                    vp_leaks.append(f"{tb}/{sub_id}: {lk['text']} (#{lk['id']} .{lk['cls']})")
+                                if sub_id == "sub-genel":
+                                    self.snap(page, f"S11_en_settings_{vp_tag}.png")
+                        else:
+                            aud = page.evaluate(audit_tr_js)
+                            if aud["horizOverflow"]:
+                                vp_overflows.append(f"{tb} ({aud['sw']}>{aud['vw']})")
+                            for lk in aud["leaks"]:
+                                vp_leaks.append(f"{tb}: {lk['text']} (#{lk['id']} .{lk['cls']})")
+
+                    checks.append({
+                        "label": f"EN modu ({vp_tag}) tüm sekmeler & ayar alt sayfaları 0px yatay taşma",
+                        "ok": len(vp_overflows) == 0,
+                        "detail": f"taşma={vp_overflows}",
+                    })
+                    checks.append({
+                        "label": f"EN modu ({vp_tag}) görünür arayüzde 0 çevrilmemiş Türkçe karakter",
+                        "ok": len(vp_leaks) == 0,
+                        "detail": f"sızıntı={len(vp_leaks)} {vp_leaks[:5]}",
+                    })
+                    if vp_overflows:
+                        bugs.append(f"EN ({vp_tag}) yatay taşma: {vp_overflows}")
+                    if vp_leaks:
+                        bugs.append(f"EN ({vp_tag}) çevrilmemiş Türkçe metinler: {vp_leaks[:8]}")
+
+                # Temizlik: dili tekrar 'auto'ya döndür
+                page.set_viewport_size({"width": 1280, "height": 800})
+                self.switch_tab_click(page, "tab-ayarlar")
+                page.locator('.settings-nav-btn[data-settings-sub="sub-genel"]').click()
+                page.wait_for_timeout(150)
+                page.locator("#setting-language").select_option("auto")
+                page.wait_for_timeout(200)
+
+            self.run_scenario("S11_EnglishModeAudit", s11)
+
             browser.close()
 
     # ========================================================================

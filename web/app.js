@@ -1,6 +1,28 @@
+// ==================== i18n YARDIMCISI (Revs Ekosistemi TR/EN) ====================
+function _t(key, params) {
+  return (window.RevsI18n && typeof window.RevsI18n.t === 'function')
+    ? window.RevsI18n.t(key, params)
+    : key;
+}
+function _i18nLang() {
+  return (window.RevsI18n && typeof window.RevsI18n.getLang === 'function')
+    ? window.RevsI18n.getLang()
+    : 'tr';
+}
+function _locCat(cat) {
+  return (window.RevsI18n && typeof window.RevsI18n.localizeCategory === 'function')
+    ? window.RevsI18n.localizeCategory(cat)
+    : (cat || '');
+}
+function _locQueueStatus(st) {
+  return (window.RevsI18n && typeof window.RevsI18n.localizeQueueStatus === 'function')
+    ? window.RevsI18n.localizeQueueStatus(st)
+    : (st || '');
+}
+
 // ==================== ÖZEL MODERN İÇ DİYALOGLAR (v3.7) ====================
 // Tarayıcının varsayılan üstten açılan confirm/prompt/alert pencerelerini tamamen engeller
-window.showCustomConfirm = function(title, message, onConfirm, onCancel, confirmText = 'Evet, Onayla', cancelText = 'İptal', isDanger = false) {
+window.showCustomConfirm = function(title, message, onConfirm, onCancel, confirmText = null, cancelText = null, isDanger = false) {
   const modal = document.getElementById('modal-custom-dialog');
   const titleEl = document.getElementById('custom-dialog-title');
   const msgEl = document.getElementById('custom-dialog-message');
@@ -13,15 +35,15 @@ window.showCustomConfirm = function(title, message, onConfirm, onCancel, confirm
     return;
   }
 
-  titleEl.textContent = title || 'İşlem Onayı';
+  titleEl.textContent = title || _t('modal.confirm_title');
   msgEl.textContent = message;
   inputWrap.style.display = 'none';
   const selWrap = document.getElementById('custom-dialog-select-wrap');
   if (selWrap) selWrap.style.display = 'none';
 
-  btnConfirm.textContent = confirmText;
+  btnConfirm.textContent = confirmText || _t('modal.confirm_yes');
   btnConfirm.className = isDanger ? 'btn btn-danger' : 'btn btn-primary';
-  btnCancel.textContent = cancelText;
+  btnCancel.textContent = cancelText || _t('modal.cancel');
   btnCancel.style.display = 'inline-flex';
 
   modal.style.display = 'flex';
@@ -194,15 +216,15 @@ function resetNowPlayingUI() {
   updateNowPlayingFavIcon(false);
   const npT = document.getElementById('np-title');
   const npA = document.getElementById('np-artist');
-  if (npT) npT.textContent = 'Henüz medya seçilmedi';
+  if (npT) npT.textContent = _t('player.none_selected');
   if (npA) npA.textContent = 'Revs Media Studio';
   const mbT = document.getElementById('music-banner-title');
   const mbA = document.getElementById('music-banner-artist');
-  if (mbT) mbT.textContent = 'Henüz müzik seçilmedi';
+  if (mbT) mbT.textContent = _t('music.none_selected');
   if (mbA) mbA.textContent = 'Revs Media Studio';
   const btnRepairReset = document.getElementById('btn-repair-current-video');
   if (btnRepairReset) btnRepairReset.style.display = 'none';
-  if (cinemaTitle) cinemaTitle.textContent = 'Henüz video seçilmedi';
+  if (cinemaTitle) cinemaTitle.textContent = _t('cinema.none_selected');
   if (cinemaIdleOverlay) cinemaIdleOverlay.style.display = 'flex';
   if (seekSlider) seekSlider.value = 0;
   if (timeCurrent) timeCurrent.textContent = '0:00';
@@ -509,18 +531,27 @@ let bassPunchFilter = null;
 let eqPowerEnabled = true;
 let currentBassBoostPct = 0;
 const eqFreqs = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
-const eqBandMeta = [
-  { title: 'Derin Bas',    sub: 'Alt Titreşim', freq: '32 Hz',  tip: 'Subwoofer derin sarsıntı ve uğultu frekansı (32 Hz)' },
-  { title: 'Güçlü Bas',    sub: 'Davul & Kick', freq: '64 Hz',  tip: 'Ana bas vuruşları ve davul tok sesi (64 Hz)' },
-  { title: 'Üst Bas',      sub: 'Dolgunluk',    freq: '125 Hz', tip: 'Bas gitar ve sesin alt gövde dolgunluğu (125 Hz)' },
-  { title: 'Alt Gövde',    sub: 'Sıcaklık',     freq: '250 Hz', tip: 'Müziğin sıcaklığı ve akustik dolgunluğu (250 Hz)' },
-  { title: 'Orta Ses',     sub: 'Enstrüman',    freq: '500 Hz', tip: 'Gitar, piyano ve ana enstrüman gövdesi (500 Hz)' },
-  { title: 'Ana Vokal',    sub: 'İnsan Sesi',   freq: '1 kHz',  tip: 'Şarkıcı ve konuşma sesinin merkez frekansı (1 kHz)' },
-  { title: 'Ön Vokal',     sub: 'Netlik',       freq: '2 kHz',  tip: 'Vokal anlaşılırlığı ve solo enstrüman öne çıkışı (2 kHz)' },
-  { title: 'Detay & Zil',  sub: 'Parlaklık',    freq: '4 kHz',  tip: 'Zil vuruşları, pena ve ses netliği (4 kHz)' },
-  { title: 'Tiz Sesler',   sub: 'Keskinlik',    freq: '8 kHz',  tip: 'Üst tiz parlaklığı ve akustik detaylar (8 kHz)' },
-  { title: 'Kristal Hava', sub: 'Ferahlık',     freq: '16 kHz', tip: 'Stüdyo ferahlığı ve en ince kristal tizler (16 kHz)' }
-];
+const eqBandFreqsLabel = ['32 Hz', '64 Hz', '125 Hz', '250 Hz', '500 Hz', '1 kHz', '2 kHz', '4 kHz', '8 kHz', '16 kHz'];
+function getEqBandMeta() {
+  return eqBandFreqsLabel.map((freq, idx) => ({
+    title: _t(`eq.band_${idx}_title`),
+    sub: _t(`eq.band_${idx}_sub`),
+    freq,
+    tip: _t(`eq.band_${idx}_tip`)
+  }));
+}
+function refreshEqBandLabels() {
+  const metas = getEqBandMeta();
+  document.querySelectorAll('#eq-sliders-container .eq-column').forEach((col, idx) => {
+    const m = metas[idx];
+    if (!m) return;
+    col.setAttribute('data-tooltip', m.tip);
+    const tEl = col.querySelector('.eq-band-title');
+    const sEl = col.querySelector('.eq-band-sub');
+    if (tEl) tEl.textContent = m.title;
+    if (sEl) sEl.textContent = m.sub;
+  });
+}
 let eqFilters = [];
 let eqCurrentGains = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
@@ -642,8 +673,9 @@ function buildEqualizerUI() {
   if (!container) return;
   container.innerHTML = '';
 
+  const eqBandMetaNow = getEqBandMeta();
   eqFreqs.forEach((f, idx) => {
-    const meta = eqBandMeta[idx] || { title: `${f}Hz`, sub: '', freq: `${f}Hz`, tip: '' };
+    const meta = eqBandMetaNow[idx] || { title: `${f}Hz`, sub: '', freq: `${f}Hz`, tip: '' };
     const col = document.createElement('div');
     col.className = 'eq-column';
     if (meta.tip) col.setAttribute('data-tooltip', meta.tip);
@@ -712,7 +744,7 @@ document.querySelectorAll('.btn-preset').forEach(b => {
     if (window.pywebview && window.pywebview.api) {
       window.pywebview.api.save_settings({ eq_preset: b.dataset.preset, eq_gains: eqCurrentGains.slice() });
     }
-    showToast(`🎚️ Ses Profili Uygulandı: ${b.textContent.trim()}`);
+    showToast(_t('toast.eq_preset', { name: b.textContent.trim() }));
   });
 });
 
@@ -1032,7 +1064,7 @@ function renderSinglePreview(v) {
         thumbnail: v.thumbnail || ''
       };
       const isF = isChannelFollowedLocal(chObj);
-      btnFollowPreview.textContent = isF ? '⭐ Takipte' : '➕ Kanalı Takip Et';
+      btnFollowPreview.textContent = isF ? _t('dl.following_btn') : _t('dl.follow_btn');
       btnFollowPreview.classList.toggle('active', isF);
       btnFollowPreview.onclick = (e) => {
         e.stopPropagation();
@@ -1231,6 +1263,8 @@ function renderSinglePreview(v) {
 
 // YouTube Arama Sonuçları Grid / Liste (İndirmeden İzle, Dinle, Kanal Takip ve İndir Destekli)
 function renderSearchResults(entries, title) {
+  state.lastSearchEntries = Array.isArray(entries) ? entries : [];
+  state.lastSearchQuery = title || '';
   const sec = document.getElementById('search-results-box');
   const container = document.getElementById('search-results-container');
   document.getElementById('search-results-title').textContent = title || 'Arama Sonuçları';
@@ -1257,24 +1291,24 @@ function renderSearchResults(entries, title) {
       <span class="sr-row-index">${idx + 1}</span>
       <div class="sr-thumb-wrap">
         <img src="${escapeAttr(entry.thumbnail)}" class="sr-thumb" loading="lazy">
-        <div class="sr-thumb-overlay" title="Hemen İzle">
-          <span class="sr-play-badge">▶ İzle</span>
+        <div class="sr-thumb-overlay" title="${escapeAttr(_t('dl.watch_tooltip'))}">
+          <span class="sr-play-badge">▶ ${escapeHtml(_t('dl.watch_btn'))}</span>
         </div>
         ${entry.duration_string ? `<span class="sr-duration-pill">${escapeHtml(entry.duration_string)}</span>` : ''}
       </div>
       <div class="sr-info">
-        <div class="sr-title" title="${escapeAttr(entry.title)}">${escapeHtml(entry.title)}</div>
+        <div class="sr-title" data-i18n-skip="1" title="${escapeAttr(entry.title)}">${escapeHtml(entry.title)}</div>
         <div class="sr-meta">
-          <span class="sr-channel-link" title="Kanal videolarını görüntüle">${escapeHtml(entry.channel || 'YouTube')}</span>
-          ${extraMeta ? `<span class="sr-extra-stat">${escapeHtml(extraMeta)}</span>` : ''}
-          ${entry.channel ? `<button class="btn-follow-mini ${isF ? 'following' : ''}" title="${isF ? 'Takipten Çıkar' : 'Kanalı Takip Et'}">${isF ? '⭐ Takipte' : '➕ Takip'}</button>` : ''}
+          <span class="sr-channel-link" data-i18n-skip="1" title="${escapeAttr(_t('dl.preview_channel_title'))}">${escapeHtml(entry.channel || 'YouTube')}</span>
+          ${extraMeta ? `<span class="sr-extra-stat" data-i18n-skip="1">${escapeHtml(extraMeta)}</span>` : ''}
+          ${entry.channel ? `<button class="btn-follow-mini ${isF ? 'following' : ''}" title="${escapeAttr(isF ? _t('dl.following_btn') : _t('dl.follow_btn'))}">${escapeHtml(isF ? _t('dl.following_btn') : _t('dl.follow_btn'))}</button>` : ''}
         </div>
       </div>
       <div class="sr-actions sr-actions-quad">
-        <button class="btn btn-sm btn-primary btn-sr-watch" title="İndirmeden HD İzle">▶ İzle</button>
-        <button class="btn btn-sm btn-secondary btn-sr-listen" title="Müzik Olarak Dinle">🎧</button>
-        <button class="btn btn-sm btn-success btn-sr-dl" title="Hemen İndir">⚡ İndir</button>
-        <button class="btn btn-sm btn-outline btn-sr-queue" title="Kuyruğa Ekle">➕</button>
+        <button class="btn btn-sm btn-primary btn-sr-watch" title="${escapeAttr(_t('dl.watch_tooltip'))}">▶ ${escapeHtml(_t('dl.watch_btn'))}</button>
+        <button class="btn btn-sm btn-secondary btn-sr-listen" title="${escapeAttr(_t('dl.listen_tooltip'))}">🎧</button>
+        <button class="btn btn-sm btn-success btn-sr-dl" title="${escapeAttr(_t('dl.download_now_btn'))}">${escapeHtml(_t('dl.download_now_btn'))}</button>
+        <button class="btn btn-sm btn-outline btn-sr-queue" title="${escapeAttr(_t('dl.add_queue_btn'))}">➕</button>
       </div>
     `;
 
@@ -1573,7 +1607,7 @@ function pollQueue() {
     const queue = Array.isArray(res) ? res : (res && res.items ? res.items : []);
     if (res && typeof res.running === 'boolean') {
       const qTxt = document.getElementById('queue-status-text');
-      if (qTxt) qTxt.textContent = res.running ? 'Kuyruğu Duraklat' : 'Kuyruğu Başlat';
+      if (qTxt) qTxt.textContent = res.running ? _t('queue.pause') : _t('queue.start');
     }
     renderQueue(queue);
     const badge = document.getElementById('queue-badge');
@@ -1615,12 +1649,12 @@ function renderQueue(tasks) {
   _wasQueueBusy = isBusyNow;
 
   if (!tasks || tasks.length === 0) {
-    if (_lastQueueOrderSig !== '__empty__') {
-      _lastQueueOrderSig = '__empty__';
+    if (_lastQueueOrderSig !== '__empty__:' + _i18nLang()) {
+      _lastQueueOrderSig = '__empty__:' + _i18nLang();
       container.innerHTML = `
         <div class="empty-state">
           <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-          <p>Kuyrukta bekleyen dosya bulunmuyor.</p>
+          <p>${escapeHtml(_t('queue.empty'))}</p>
         </div>
       `;
     }
@@ -1633,19 +1667,20 @@ function renderQueue(tasks) {
         ? `openFileLocation('${escapeJs(t.output_path)}')`
         : `if(window.pywebview&&window.pywebview.api&&window.pywebview.api.open_download_folder)window.pywebview.api.open_download_folder()`;
       return `
-        <button class="btn-sm btn-icon" title="Klasörde Göster" onclick="${folderAction}">📁</button>
-        <button class="btn-sm btn-icon" title="Listeden Kaldır" onclick="queueAction('remove', '${t.id}')">✕</button>
+        <button class="btn-sm btn-icon" title="${escapeAttr(_t('queue.show_folder'))}" onclick="${folderAction}">📁</button>
+        <button class="btn-sm btn-icon" title="${escapeAttr(_t('queue.remove'))}" onclick="queueAction('remove', '${t.id}')">✕</button>
       `;
     }
     return `
-      <button class="btn-sm btn-icon" title="Şimdi İndir" onclick="queueAction('start_now', '${t.id}')">⚡</button>
-      <button class="btn-sm btn-icon" title="Yukarı Taşı" onclick="queueAction('move_up', '${t.id}')">▲</button>
-      <button class="btn-sm btn-icon" title="Aşağı Taşı" onclick="queueAction('move_down', '${t.id}')">▼</button>
-      <button class="btn-sm btn-icon" title="Sil" onclick="queueAction('remove', '${t.id}')">✕</button>
+      <button class="btn-sm btn-icon" title="${escapeAttr(_t('queue.start_now'))}" onclick="queueAction('start_now', '${t.id}')">⚡</button>
+      <button class="btn-sm btn-icon" title="${escapeAttr(_t('queue.move_up'))}" onclick="queueAction('move_up', '${t.id}')">▲</button>
+      <button class="btn-sm btn-icon" title="${escapeAttr(_t('queue.move_down'))}" onclick="queueAction('move_down', '${t.id}')">▼</button>
+      <button class="btn-sm btn-icon" title="${escapeAttr(_t('queue.remove'))}" onclick="queueAction('remove', '${t.id}')">✕</button>
     `;
   };
 
-  const orderSig = tasks.map(t => t.id).join(',');
+  const statusLbl = _i18nLang() === 'en' ? 'Status:' : 'Durum:';
+  const orderSig = tasks.map(t => t.id).join(',') + ':' + _i18nLang();
   if (orderSig !== _lastQueueOrderSig) {
     _lastQueueOrderSig = orderSig;
     container.innerHTML = '';
@@ -1657,19 +1692,20 @@ function renderQueue(tasks) {
       const isDone = (t.status === 'Tamamlandı' || t.status === 'Tamamlandi' || pct >= 100);
       card.dataset.done = isDone ? '1' : '0';
       const cleanSp = formatTaskSpeed(t.speed);
+      const locStatus = _locQueueStatus(t.status);
       card.innerHTML = `
         <div class="queue-info">
           <div class="queue-title-row">
             <span class="queue-title">${escapeHtml(t.title)}</span>
             <span class="queue-tag">${t.format}</span>
             ${t.resolution ? `<span class="queue-tag queue-res-tag">📺 ${escapeHtml(t.resolution)}</span>` : ''}
-            ${t.tag ? `<span class="queue-tag">📁 ${escapeHtml(t.tag)}</span>` : ''}
+            ${t.tag ? `<span class="queue-tag">📁 ${escapeHtml(_locCat(t.tag))}</span>` : ''}
           </div>
           <div class="queue-progress-bar">
             <div class="queue-progress-fill" style="width: ${pct}%;"></div>
           </div>
           <div class="queue-meta-row">
-            <span class="queue-status-span">Durum: <strong>${escapeHtml(t.status)}</strong> (${pct}%)</span>
+            <span class="queue-status-span">${statusLbl} <strong>${escapeHtml(locStatus)}</strong> (${pct}%)</span>
             <span class="queue-speed-span">${cleanSp ? `⚡ ${escapeHtml(cleanSp)}` : ''}</span>
           </div>
         </div>
@@ -1690,7 +1726,7 @@ function renderQueue(tasks) {
       const fillEl = card.querySelector('.queue-progress-fill');
       if (fillEl) fillEl.style.width = `${pct}%`;
       const statusEl = card.querySelector('.queue-status-span');
-      if (statusEl) statusEl.innerHTML = `Durum: <strong>${escapeHtml(t.status)}</strong> (${pct}%)`;
+      if (statusEl) statusEl.innerHTML = `${statusLbl} <strong>${escapeHtml(_locQueueStatus(t.status))}</strong> (${pct}%)`;
       const speedEl = card.querySelector('.queue-speed-span');
       const cleanSp = formatTaskSpeed(t.speed);
       if (speedEl) speedEl.textContent = cleanSp ? `⚡ ${cleanSp}` : '';
@@ -1723,11 +1759,11 @@ window.queueAction = function(action, id) {
 document.getElementById('btn-toggle-queue').onclick = () => {
   window.pywebview.api.toggle_queue().then(res => {
     const isRunning = Boolean(res && res.running);
-    document.getElementById('queue-status-text').textContent = isRunning ? 'Kuyruğu Duraklat' : 'Kuyruğu Başlat';
+    document.getElementById('queue-status-text').textContent = isRunning ? _t('queue.pause') : _t('queue.start');
     if (res && res.empty_waiting) {
-      showToast('ℹ️ ' + (res.message || 'Başlatılacak bekleyen görev yok.'));
+      showToast('ℹ️ ' + (res.message || _t('queue.no_waiting_msg')));
     } else {
-      showToast(isRunning ? '▶️ Kuyruk başlatıldı' : '⏸️ Kuyruk duraklatıldı');
+      showToast(isRunning ? _t('toast.queue_started') : _t('toast.queue_paused'));
     }
   });
 };
@@ -1790,7 +1826,7 @@ function renderLibrary() {
       container.innerHTML = `
         <div class="empty-state">
           <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-          <p>Henüz yakalanmış bir video karesi bulunmuyor. Video Oynatıcıda '📸 Kare Yakala' tuşuna bastığınızda fotoğraflar otomatik olarak buraya kaydedilir.</p>
+          <p>${escapeHtml(_t('lib.empty_screenshots'))}</p>
         </div>
       `;
       return;
@@ -1840,7 +1876,7 @@ function renderLibrary() {
       container.innerHTML = `
         <div class="empty-state">
           <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/></svg>
-          <p>Henüz oluşturulmuş bir dizi veya seri bulunmuyor. '➕ Yeni Dizi/Seri Klasörü' butonunu kullanabilirsiniz.</p>
+          <p>${escapeHtml(_t('lib.empty_series'))}</p>
         </div>
       `;
       return;
@@ -1864,14 +1900,14 @@ function renderLibrary() {
           </div>
         </div>
         <div class="media-info">
-          <span class="media-title">${escapeHtml(s.name)}</span>
+          <span class="media-title" data-i18n-skip="1">${escapeHtml(s.name)}</span>
           <div class="media-meta">
-            <span>📺 ${s.count} Bölüm</span>
-            <span>Klasör</span>
+            <span>📺 ${escapeHtml(_t('lib.episodes_count', { count: s.count }))}</span>
+            <span>${escapeHtml(_t('lib.folder'))}</span>
           </div>
         </div>
         <div class="media-card-actions">
-          <button class="btn btn-sm btn-secondary" onclick="event.stopPropagation(); openSeriesDrilldown('${escapeJs(s.name)}')">Bölümleri Gör</button>
+          <button class="btn btn-sm btn-secondary" onclick="event.stopPropagation(); openSeriesDrilldown('${escapeJs(s.name)}')">${escapeHtml(_t('lib.view_episodes'))}</button>
           <button class="btn btn-sm btn-outline" style="color:var(--danger);" onclick="event.stopPropagation(); deleteSeriesFolder('${escapeJs(s.name)}')">🗑️</button>
         </div>
       `;
@@ -1900,7 +1936,7 @@ function renderLibrary() {
     container.innerHTML = `
       <div class="empty-state">
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-        <p>Bu filtrede medya bulunmuyor.</p>
+        <p>${escapeHtml(_t('lib.empty_videos'))}</p>
       </div>
     `;
     return;
@@ -1928,27 +1964,27 @@ function renderLibrary() {
         </div>
       </div>
       <div class="media-info">
-        <span class="media-title" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
+        <span class="media-title" data-i18n-skip="1" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
         <div class="media-meta">
           <span>${item.size}</span>
-          <span>📁 ${escapeHtml(item.series || 'Genel')}</span>
+          <span>📁 ${escapeHtml(_locCat(item.series || 'Genel'))}</span>
         </div>
       </div>
       <div class="media-card-actions">
-        <button class="btn-sm btn-icon" data-fav-path="${escapeAttr(item.path)}" data-tooltip="${item.is_fav ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}" onclick="event.stopPropagation(); toggleFav('${escapeJs(item.path)}', this)">
+        <button class="btn-sm btn-icon" data-fav-path="${escapeAttr(item.path)}" data-tooltip="${escapeAttr(item.is_fav ? _t('lib.fav_remove') : _t('lib.fav_add'))}" onclick="event.stopPropagation(); toggleFav('${escapeJs(item.path)}', this)">
           ${item.is_fav ? '❤️' : '🤍'}
         </button>
-        <button class="btn-sm btn-icon" data-tooltip="Kategori / Etiket Değiştir (Müzik, Dizi veya İzlemelik'e Taşı)" onclick="event.stopPropagation(); promptChangeCategory('${escapeJs(item.path)}', '${escapeJs(item.category || 'İzlemelik')}')">
+        <button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('lib.change_cat'))}" onclick="event.stopPropagation(); promptChangeCategory('${escapeJs(item.path)}', '${escapeJs(item.category || 'İzlemelik')}')">
           🏷️
         </button>
-        <button class="btn-sm btn-icon" data-tooltip="Harici Oynatıcıda (VLC) Aç" onclick="event.stopPropagation(); openInExternalPlayer('${escapeJs(item.path)}')">
+        <button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('lib.open_vlc'))}" onclick="event.stopPropagation(); openInExternalPlayer('${escapeJs(item.path)}')">
           🚀
         </button>
-        ${isVid ? `<button class="btn-sm btn-icon" data-tooltip="Videoyu Onar (FFmpeg)" onclick="event.stopPropagation(); repairMediaFile('${escapeJs(item.path)}')">🔧</button>` : ''}
-        <button class="btn-sm btn-icon" data-tooltip="Klasörde Göster" onclick="event.stopPropagation(); openFileLocation('${escapeJs(item.path)}')">
+        ${isVid ? `<button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('cinema.repair'))}" onclick="event.stopPropagation(); repairMediaFile('${escapeJs(item.path)}')">🔧</button>` : ''}
+        <button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('queue.show_folder'))}" onclick="event.stopPropagation(); openFileLocation('${escapeJs(item.path)}')">
           📁
         </button>
-        <button class="btn-sm btn-icon" style="color:var(--danger);" data-tooltip="Dosyayı Sil" onclick="event.stopPropagation(); deleteMediaFile('${escapeJs(item.path)}')">
+        <button class="btn-sm btn-icon" style="color:var(--danger);" data-tooltip="${escapeAttr(_t('lib.delete_file'))}" onclick="event.stopPropagation(); deleteMediaFile('${escapeJs(item.path)}')">
           🗑️
         </button>
       </div>
@@ -2456,6 +2492,7 @@ function loadYouTubeMusicFeed(forceRefresh = false, category = 'trends', query =
 }
 
 function renderYouTubeMusicFeed(entries) {
+  state.ytMusicEntries = Array.isArray(entries) ? entries : [];
   const container = document.getElementById('ytmusic-tracks-container');
   if (!container) return;
   container.innerHTML = '';
@@ -2474,13 +2511,13 @@ function renderYouTubeMusicFeed(entries) {
         <div class="ytmusic-play-overlay">▶</div>
       </div>
       <div class="ytmusic-track-body">
-        <div class="ytmusic-track-title" title="${escapeAttr(track.title)}">${escapeHtml(track.title)}</div>
-        <div class="ytmusic-track-artist">👤 ${escapeHtml(track.artist)}${track.duration_string ? ` • ⏱️ ${track.duration_string}` : ''}</div>
+        <div class="ytmusic-track-title" data-i18n-skip="1" title="${escapeAttr(track.title)}">${escapeHtml(track.title)}</div>
+        <div class="ytmusic-track-artist" data-i18n-skip="1">👤 ${escapeHtml(track.artist)}${track.duration_string ? ` • ⏱️ ${track.duration_string}` : ''}</div>
       </div>
       <div class="ytmusic-track-actions">
-        <button class="btn btn-xs btn-primary btn-ytm-play" title="Müzik Çalarda Dinle">🎧 Dinle</button>
-        <button class="btn btn-xs btn-outline btn-ytm-clip" title="Video Klibini İzle">🎬</button>
-        <button class="btn btn-xs btn-success btn-ytm-dl" title="MP3 Olarak İndir">📥</button>
+        <button class="btn btn-xs btn-primary btn-ytm-play" title="${escapeAttr(_t('dl.listen_tooltip'))}">${escapeHtml(_t('dl.listen_btn'))}</button>
+        <button class="btn btn-xs btn-outline btn-ytm-clip" title="${escapeAttr(_t('dl.watch_tooltip'))}">🎬</button>
+        <button class="btn btn-xs btn-success btn-ytm-dl" title="${escapeAttr(_t('music.download_btn'))}">📥</button>
       </div>
     `;
 
@@ -2530,14 +2567,14 @@ function renderMusicPlaylistsSidebar() {
   const isRecsTab = state.musicActiveSubTab === 'recs';
   const isYtTab = state.musicActiveSubTab === 'ytmusic';
   container.innerHTML = `
-    <div class="pl-sidebar-item ${!isRecsTab && !isYtTab && state.currentMusicPlaylistId === '__all__' ? 'active' : ''}" data-pl="__all__">🎵 Tüm Müzikler</div>
-    <div class="pl-sidebar-item ${!isRecsTab && !isYtTab && state.currentMusicPlaylistId === '__fav__' ? 'active' : ''}" data-pl="__fav__">❤️ Favorilerim</div>
+    <div class="pl-sidebar-item ${!isRecsTab && !isYtTab && state.currentMusicPlaylistId === '__all__' ? 'active' : ''}" data-pl="__all__">${escapeHtml(_t('music.all_music'))}</div>
+    <div class="pl-sidebar-item ${!isRecsTab && !isYtTab && state.currentMusicPlaylistId === '__fav__' ? 'active' : ''}" data-pl="__fav__">${escapeHtml(_t('music.favorites'))}</div>
   `;
 
   Object.keys(state.playlists).forEach(plName => {
     const item = document.createElement('div');
     item.className = `pl-sidebar-item ${!isRecsTab && !isYtTab && state.currentMusicPlaylistId === plName ? 'active' : ''}`;
-    item.innerHTML = `<span class="pl-item-title">📋 ${escapeHtml(plName)}</span><button class="pl-del-btn" title="Listeyi Sil" onclick="event.stopPropagation(); deleteCustomPlaylist('${escapeJs(plName)}')">✕</button>`;
+    item.innerHTML = `<span class="pl-item-title" data-i18n-skip="1">📋 ${escapeHtml(plName)}</span><button class="pl-del-btn" title="${escapeAttr(_t('lib.delete'))}" onclick="event.stopPropagation(); deleteCustomPlaylist('${escapeJs(plName)}')">✕</button>`;
     item.dataset.pl = plName;
     container.appendChild(item);
   });
@@ -2605,10 +2642,10 @@ function getTracksForPlaylist(plId, searchQuery = '') {
 }
 
 function getPlaylistDisplayName(plId) {
-  if (plId === '__fav__') return '❤️ Favorilerim';
-  if (plId === '__recs__') return '✨ Sana Özel Öneriler';
+  if (plId === '__fav__') return _t('music.favorites');
+  if (plId === '__recs__') return _t('music.subtab_recs');
   if (plId && plId !== '__all__') return '📋 ' + plId;
-  return '🎵 Tüm Müzikler';
+  return _t('music.all_music');
 }
 
 function renderMusicTracks() {
@@ -2617,9 +2654,9 @@ function renderMusicTracks() {
   container.innerHTML = '';
 
   if (state.currentMusicPlaylistId === '__fav__') {
-    titleEl.textContent = '❤️ Favori Müziklerim';
+    titleEl.textContent = _t('music.favorites');
   } else if (state.currentMusicPlaylistId === '__recs__') {
-    titleEl.textContent = '✨ Dinlediğin Müziğe Göre Önerilen Şarkılar';
+    titleEl.textContent = _t('music.recs_heading');
     const recs = state.musicRecommendations || [];
     const qRec = (state.musicSearchQuery || '').trim().toLowerCase();
     const filteredRecs = qRec ? recs.filter(r => r.title.toLowerCase().includes(qRec) || (r.channel && r.channel.toLowerCase().includes(qRec))) : recs;
@@ -2657,7 +2694,7 @@ function renderMusicTracks() {
   } else if (state.currentMusicPlaylistId !== '__all__') {
     titleEl.textContent = '📋 ' + state.currentMusicPlaylistId;
   } else {
-    titleEl.textContent = '🎵 Tüm Müzikler';
+    titleEl.textContent = _t('music.all_music');
   }
 
   const tracks = getTracksForPlaylist(state.currentMusicPlaylistId, state.musicSearchQuery || '');
@@ -2673,7 +2710,7 @@ function renderMusicTracks() {
   }
 
   if (tracks.length === 0) {
-    container.innerHTML = '<p class="empty-state">Bu listede henüz müzik bulunmuyor. Yukarıdaki ✨ Dinlediğin Müziğe Göre Önerilenler bölümünden indirmeden müzik dinleyebilir veya indirebilirsiniz.</p>';
+    container.innerHTML = `<p class="empty-state">${escapeHtml(_t('music.empty_library'))}</p>`;
     return;
   }
 
@@ -2682,18 +2719,18 @@ function renderMusicTracks() {
     row.className = `track-row ${state.currentTrack && state.currentTrack.path === tr.path ? 'playing' : ''}`;
     row.innerHTML = `
       <span class="track-num">${idx + 1}</span>
-      <div class="track-title-col">${escapeHtml(tr.name)}</div>
+      <div class="track-title-col" data-i18n-skip="1">${escapeHtml(tr.name)}</div>
       <span class="track-duration">${tr.size}</span>
       <div class="track-actions">
-        <button class="btn-sm btn-icon" data-fav-path="${escapeAttr(tr.path)}" data-tooltip="${tr.is_fav ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}" onclick="event.stopPropagation(); toggleFav('${escapeJs(tr.path)}', this)">${tr.is_fav ? '❤️' : '🤍'}</button>
+        <button class="btn-sm btn-icon" data-fav-path="${escapeAttr(tr.path)}" data-tooltip="${escapeAttr(tr.is_fav ? _t('lib.fav_remove') : _t('lib.fav_add'))}" onclick="event.stopPropagation(); toggleFav('${escapeJs(tr.path)}', this)">${tr.is_fav ? '❤️' : '🤍'}</button>
         ${state.currentMusicPlaylistId !== '__all__' && state.currentMusicPlaylistId !== '__fav__' ?
-          `<button class="btn-sm btn-icon" data-tooltip="Listeden Çıkar" onclick="event.stopPropagation(); removeTrackFromPl('${escapeJs(state.currentMusicPlaylistId)}', '${escapeJs(tr.path)}')">➖</button>` :
-          `<button class="btn-sm btn-icon" data-tooltip="Listeye Ekle" onclick="event.stopPropagation(); promptAddTrackToPl('${escapeJs(tr.path)}')">➕</button>`
+          `<button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('queue.remove'))}" onclick="event.stopPropagation(); removeTrackFromPl('${escapeJs(state.currentMusicPlaylistId)}', '${escapeJs(tr.path)}')">➖</button>` :
+          `<button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('dl.add_queue_btn'))}" onclick="event.stopPropagation(); promptAddTrackToPl('${escapeJs(tr.path)}')">➕</button>`
         }
-        ${tr.is_video_container ? `<button class="btn-sm btn-icon" data-tooltip="Video Klibini Sinema Oynatıcısında İzle" onclick="event.stopPropagation(); playMusicAsVideoClip('${escapeJs(tr.path)}')">🎬</button>` : ''}
-        <button class="btn-sm btn-icon" data-tooltip="Kategori / Etiket Değiştir" onclick="event.stopPropagation(); promptChangeCategory('${escapeJs(tr.path)}', 'Müzik')">🏷️</button>
-        <button class="btn-sm btn-icon" data-tooltip="Klasörde Göster" onclick="event.stopPropagation(); openFileLocation('${escapeJs(tr.path)}')">📁</button>
-        <button class="btn-sm btn-icon" style="color:var(--danger);" data-tooltip="Müziği Bilgisayardan Sil" onclick="event.stopPropagation(); deleteMediaFile('${escapeJs(tr.path)}')">🗑️</button>
+        ${tr.is_video_container ? `<button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('dl.watch_btn'))}" onclick="event.stopPropagation(); playMusicAsVideoClip('${escapeJs(tr.path)}')">🎬</button>` : ''}
+        <button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('lib.change_cat'))}" onclick="event.stopPropagation(); promptChangeCategory('${escapeJs(tr.path)}', 'Müzik')">🏷️</button>
+        <button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('queue.show_folder'))}" onclick="event.stopPropagation(); openFileLocation('${escapeJs(tr.path)}')">📁</button>
+        <button class="btn-sm btn-icon" style="color:var(--danger);" data-tooltip="${escapeAttr(_t('lib.delete_file'))}" onclick="event.stopPropagation(); deleteMediaFile('${escapeJs(tr.path)}')">🗑️</button>
       </div>
     `;
     row.onclick = () => {
@@ -3075,22 +3112,25 @@ function playMediaItem(item, startAtSeconds = null, options = null) {
 
   const npTitleEl = document.getElementById('np-title');
   const npArtistEl = document.getElementById('np-artist');
-  if (npTitleEl) npTitleEl.textContent = item.name;
-  if (npArtistEl) npArtistEl.textContent = item.series || 'Revs Media';
+  if (npTitleEl) {
+    npTitleEl.setAttribute('data-i18n-skip', '1');
+    npTitleEl.textContent = item.name;
+  }
+  if (npArtistEl) npArtistEl.textContent = _locCat(item.series) || 'Revs Media';
   updateNowPlayingFavIcon(Boolean(item.is_fav));
 
   // Canlı Akış Rozeti, Kalite Seçici ve İndirme Butonları Güncellemesi
   const cinBadge = document.getElementById('cinema-mode-badge');
   if (cinBadge) {
     cinBadge.textContent = item.is_stream
-      ? `🔴 CANLI AKIŞ (${item.active_quality || '1080p'} HD)`
-      : 'VİDEO OYNATICI';
+      ? _t('cinema.badge_live', { quality: `${item.active_quality || '1080p'} HD` })
+      : _t('cinema.badge');
   }
   renderQualitySelectorMenu(item);
 
   const mbTag = document.getElementById('music-banner-tag');
   if (mbTag) {
-    mbTag.textContent = item.is_stream ? '🔴 CANLI MÜZİK AKIŞI (İNDİRMEDEN)' : 'MÜZİK ÇALAR';
+    mbTag.textContent = item.is_stream ? _t('music.banner_tag_live') : _t('music.banner_tag');
   }
   const btnDlStreamVid = document.getElementById('btn-download-current-stream');
   if (btnDlStreamVid) {
@@ -3124,8 +3164,11 @@ function playMediaItem(item, startAtSeconds = null, options = null) {
   if (item.type !== 'video') {
     const mbTitleEl = document.getElementById('music-banner-title');
     const mbArtistEl = document.getElementById('music-banner-artist');
-    if (mbTitleEl) mbTitleEl.textContent = item.name;
-    if (mbArtistEl) mbArtistEl.textContent = item.series || 'Revs Media';
+    if (mbTitleEl) {
+      mbTitleEl.setAttribute('data-i18n-skip', '1');
+      mbTitleEl.textContent = item.name;
+    }
+    if (mbArtistEl) mbArtistEl.textContent = _locCat(item.series) || 'Revs Media';
     const mbThumb = document.getElementById('music-banner-thumb');
     if (mbThumb) {
       if (item.thumb_url) {
@@ -4933,7 +4976,10 @@ function showToast(msg) {
   if (toast.parentElement !== host) {
     host.appendChild(toast);
   }
-  toast.textContent = msg;
+  const outMsg = (window.RevsI18n && typeof window.RevsI18n.translateText === 'function')
+    ? window.RevsI18n.translateText(String(msg || ''))
+    : String(msg || '');
+  toast.textContent = outMsg;
   toast.style.display = 'block';
   clearTimeout(toast._timeout);
   toast._timeout = setTimeout(() => { toast.style.display = 'none'; }, 3500);
@@ -4972,6 +5018,19 @@ function escapeJs(str) {
 // Ayar nesnesini arayüze senkron (0 ms FOUC) uygulayan çekirdek fonksiyon
 function applySettingsUI(cfg) {
   if (!cfg || typeof cfg !== 'object') return;
+  if (window.RevsI18n && (cfg.language || cfg.effective_language)) {
+    const langPref = String(cfg.language || 'auto').toLowerCase();
+    const effLang = (cfg.effective_language === 'tr' || cfg.effective_language === 'en')
+      ? cfg.effective_language
+      : (langPref === 'en' ? 'en' : (langPref === 'tr' ? 'tr' : window.RevsI18n.getLang()));
+    const langSel = document.getElementById('setting-language');
+    if (langSel && (langPref === 'auto' || langPref === 'tr' || langPref === 'en')) {
+      langSel.value = langPref;
+    }
+    if (window.RevsI18n.getLang() !== effLang || window.RevsI18n.getPref() !== langPref) {
+      window.RevsI18n.setLang(effLang, langPref);
+    }
+  }
   applyBackgroundAmbiance(cfg);
   if (typeof applyObsSettingsUI === 'function') applyObsSettingsUI(cfg);
   if (cfg.theme) {
@@ -5127,9 +5186,103 @@ function hydrateFromSsrBoot() {
   }
 }
 
+function reRenderDynamicViewsForLanguage() {
+  try { refreshEqBandLabels(); } catch (e) {}
+  try { renderShortcutsConfig(); } catch (e) {}
+  try { renderLibrary(); updateLibraryCounts(); } catch (e) {}
+  try { renderMusicPlaylistsSidebar(); renderMusicTracks(); } catch (e) {}
+  try { if (typeof renderFollowedChannelsBars === 'function') renderFollowedChannelsBars(); } catch (e) {}
+  try { if (typeof renderHomeFeed === 'function' && state.homeFeedEntries && state.homeFeedEntries.length > 0) renderHomeFeed(); } catch (e) {}
+  try { if (typeof renderSearchResults === 'function' && state.lastSearchEntries && state.lastSearchEntries.length > 0) renderSearchResults(state.lastSearchEntries, state.lastSearchQuery || ''); } catch (e) {}
+  try { if (typeof renderChannelSearchResults === 'function' && state.lastChannelSearchResults && state.lastChannelSearchResults.length > 0) renderChannelSearchResults(state.lastChannelSearchResults); } catch (e) {}
+  try { if (typeof renderChannelVideosGrid === 'function' && (state.activeChannelVideos || state.activeChannelInfo)) renderChannelVideosGrid(); } catch (e) {}
+  try {
+    const btnFp = document.getElementById('btn-preview-follow-channel');
+    if (btnFp) btnFp.textContent = btnFp.classList.contains('active') ? _t('dl.following_btn') : _t('dl.follow_btn');
+    const mbA = document.getElementById('music-banner-artist');
+    if (mbA && (mbA.textContent === 'Müzik' || mbA.textContent === 'Music' || mbA.textContent === 'İzlemelik' || mbA.textContent === 'Watchlist')) {
+      mbA.textContent = _locCat(mbA.textContent);
+    }
+  } catch (e) {}
+  try { if (typeof renderYouTubeMusicFeed === 'function' && state.ytMusicEntries && state.ytMusicEntries.length > 0) renderYouTubeMusicFeed(state.ytMusicEntries); } catch (e) {}
+  try { if (typeof renderMusicRecommendations === 'function' && state.musicRecommendations && state.musicRecommendations.length > 0) renderMusicRecommendations(state.musicRecommendations); } catch (e) {}
+  try { if (typeof checkYoutubeAccountStatus === 'function') checkYoutubeAccountStatus(); } catch (e) {}
+  try {
+    const compCont = document.getElementById('components-list-container');
+    if (compCont && compCont.children.length > 0 && typeof renderSystemComponents === 'function') {
+      renderSystemComponents();
+    }
+  } catch (e) {}
+  try {
+    _lastQueueOrderSig = '';
+    if (typeof pollQueue === 'function') pollQueue();
+  } catch (e) {}
+  if (state.currentTrack) {
+    const npA = document.getElementById('np-artist');
+    if (npA) npA.textContent = _locCat(state.currentTrack.series) || 'Revs Media';
+    const cinBadge = document.getElementById('cinema-mode-badge');
+    if (cinBadge) {
+      cinBadge.textContent = state.currentTrack.is_stream
+        ? _t('cinema.badge_live', { quality: `${state.currentTrack.active_quality || '1080p'} HD` })
+        : _t('cinema.badge');
+    }
+    const mbTag = document.getElementById('music-banner-tag');
+    if (mbTag) {
+      mbTag.textContent = state.currentTrack.is_stream ? _t('music.banner_tag_live') : _t('music.banner_tag');
+    }
+  } else {
+    const npT = document.getElementById('np-title');
+    if (npT) { npT.removeAttribute('data-i18n-skip'); npT.textContent = _t('player.none_selected'); }
+    const mbT = document.getElementById('music-banner-title');
+    if (mbT) mbT.textContent = _t('music.none_selected');
+    if (cinemaTitle) cinemaTitle.textContent = _t('cinema.none_selected');
+  }
+}
+
+window.addEventListener('revs:langchange', reRenderDynamicViewsForLanguage);
+
+function initLanguageSettingControl() {
+  const langSel = document.getElementById('setting-language');
+  if (!langSel || langSel.__boundLangChange) return;
+  langSel.__boundLangChange = true;
+  if (window.RevsI18n) {
+    langSel.value = window.RevsI18n.getPref() || 'auto';
+  }
+  langSel.onchange = (e) => {
+    const chosen = String(e.target.value || 'auto').toLowerCase();
+    const applyChoice = (eff) => {
+      if (window.RevsI18n) {
+        window.RevsI18n.setLang(eff, chosen);
+      }
+      const dispName = chosen === 'auto'
+        ? `${_t('settings.lang_auto')} (${eff.toUpperCase()})`
+        : (eff === 'en' ? 'English' : 'Türkçe');
+      showToast(_t('toast.lang_changed', { lang: dispName }));
+    };
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.save_settings) {
+      window.pywebview.api.save_settings({ language: chosen }).then(() => {
+        if (chosen === 'auto' && window.pywebview.api.resolve_language) {
+          return window.pywebview.api.resolve_language('auto').then(r => {
+            applyChoice((r && r.effective_language) || 'en');
+          });
+        }
+        applyChoice(chosen === 'en' ? 'en' : 'tr');
+      }).catch(() => {
+        applyChoice(chosen === 'en' ? 'en' : 'tr');
+      });
+    } else {
+      applyChoice(chosen === 'en' ? 'en' : 'tr');
+    }
+  };
+}
+
 function bootAppOnce() {
   if (_booted) return;
   _booted = true;
+  if (window.RevsI18n) {
+    window.RevsI18n.applyTranslations(document);
+  }
+  initLanguageSettingControl();
   hydrateFromSsrBoot();
 }
 
@@ -5308,18 +5461,20 @@ window.addEventListener('DOMContentLoaded', () => {
 
 
 // ==================== AYARLAR & KISAYOL TUŞ ATAMA MOTORU ====================
-const shortcutDefinitions = [
-  { id: 'play_pause', name: '▶/⏸ Oynat / Durdur', desc: 'Medya oynatmayı başlatır veya duraklatır', defaultKey: 'Space' },
-  { id: 'seek_backward', name: '⏪ 5 Saniye Geri Sar', desc: 'Videoyu veya müziği 5 saniye geriye alır', defaultKey: '' },
-  { id: 'seek_forward', name: '⏩ 5 Saniye İleri Sar', desc: 'Videoyu veya müziği 5 saniye ileriye sarar', defaultKey: '' },
-  { id: 'prev_track', name: '⏮ Önceki Parça', desc: 'Önceki şarkıya geçer veya başa sarar', defaultKey: '' },
-  { id: 'next_track', name: '⏭ Sonraki Parça', desc: 'Listeden bir sonraki şarkıya geçer', defaultKey: '' },
-  { id: 'vol_up', name: '🔊 Sesi Arttır (+%5)', desc: 'Ses seviyesini %5 oranında arttırır', defaultKey: '' },
-  { id: 'vol_down', name: '🔉 Sesi Azalt (-%5)', desc: 'Ses seviyesini %5 oranında azaltır', defaultKey: '' },
-  { id: 'mute', name: '🔇 Sesi Kapat / Aç', desc: 'Sesi anında kapatır veya geri açar', defaultKey: '' },
-  { id: 'fullscreen', name: '⛶ Tam Ekran / Sinema', desc: 'Sinema modunu tam ekrana alır veya çıkar', defaultKey: '' },
-  { id: 'snapshot', name: '📸 Kare Yakala', desc: 'Videonun o anki karesini masaüstüne kaydeder', defaultKey: '' }
-];
+function getShortcutDefinitions() {
+  return [
+    { id: 'play_pause', name: '▶/⏸ ' + _t('sc.play_pause_name'), desc: _t('sc.play_pause_desc'), defaultKey: 'Space' },
+    { id: 'seek_backward', name: '⏪ ' + _t('sc.seek_back_name'), desc: _t('sc.seek_back_desc'), defaultKey: '' },
+    { id: 'seek_forward', name: '⏩ ' + _t('sc.seek_fwd_name'), desc: _t('sc.seek_fwd_desc'), defaultKey: '' },
+    { id: 'prev_track', name: '⏮ ' + _t('sc.prev_name'), desc: _t('sc.prev_desc'), defaultKey: '' },
+    { id: 'next_track', name: '⏭ ' + _t('sc.next_name'), desc: _t('sc.next_desc'), defaultKey: '' },
+    { id: 'vol_up', name: '🔊 ' + _t('sc.vol_up_name'), desc: _t('sc.vol_up_desc'), defaultKey: '' },
+    { id: 'vol_down', name: '🔉 ' + _t('sc.vol_down_name'), desc: _t('sc.vol_down_desc'), defaultKey: '' },
+    { id: 'mute', name: '🔇 ' + _t('sc.mute_name'), desc: _t('sc.mute_desc'), defaultKey: '' },
+    { id: 'fullscreen', name: '⛶ ' + _t('sc.fs_name'), desc: _t('sc.fs_desc'), defaultKey: '' },
+    { id: 'snapshot', name: '📸 ' + _t('sc.snap_name'), desc: _t('sc.snap_desc'), defaultKey: '' }
+  ];
+}
 
 state.shortcuts = {
   play_pause: 'Space',
@@ -5352,7 +5507,7 @@ function renderShortcutsConfig() {
   if (!container) return;
   container.innerHTML = '';
 
-  shortcutDefinitions.forEach(def => {
+  getShortcutDefinitions().forEach(def => {
     const row = document.createElement('div');
     row.className = 'shortcut-config-row';
 
@@ -5361,14 +5516,14 @@ function renderShortcutsConfig() {
 
     row.innerHTML = `
       <div class="shortcut-action-left">
-        <span class="shortcut-action-name">${def.name}</span>
-        <span class="shortcut-action-desc">${def.desc}</span>
+        <span class="shortcut-action-name">${escapeHtml(def.name)}</span>
+        <span class="shortcut-action-desc">${escapeHtml(def.desc)}</span>
       </div>
       <div class="shortcut-action-right">
-        <div class="shortcut-key-box ${isListening ? 'listening' : ''}" data-action="${def.id}" data-tooltip="Tıklayıp yeni tuşa basın">
-          ${isListening ? '👉 Tuşa basın...' : (currentKey ? currentKey : 'Boş / Tuş Ata')}
+        <div class="shortcut-key-box ${isListening ? 'listening' : ''}" data-action="${def.id}" data-tooltip="${escapeAttr(_t('sc.click_assign'))}">
+          ${isListening ? escapeHtml(_t('sc.press_key')) : (currentKey ? escapeHtml(currentKey) : escapeHtml(_t('sc.empty_assign')))}
         </div>
-        ${currentKey ? `<button class="btn-sm btn-icon" title="Kısayolu Kaldır" onclick="clearShortcut('${def.id}')">✕</button>` : ''}
+        ${currentKey ? `<button class="btn-sm btn-icon" title="${escapeAttr(_t('sc.remove_title'))}" onclick="clearShortcut('${def.id}')">✕</button>` : ''}
       </div>
     `;
 
@@ -5929,20 +6084,44 @@ function renderSystemComponents() {
   const container = document.getElementById('components-list-container');
   if (!container || !window.pywebview || !window.pywebview.api) return;
 
-  container.innerHTML = '<p style="color:var(--text-muted); padding:16px;">🔍 Sistem bileşenleri taranıyor...</p>';
+  container.innerHTML = `<p style="color:var(--text-muted); padding:16px;">${escapeHtml(_t('comp.scanning'))}</p>`;
 
   window.pywebview.api.get_system_components().then(comps => {
     if (!comps) return;
     container.innerHTML = '';
 
+    const isEn = _i18nLang() === 'en';
+    const locCompVer = (v) => {
+      const s = String(v || '');
+      if (!isEn) return s;
+      return s
+        .replace(/Kurulu & Aktif/g, 'Installed & Active')
+        .replace(/Ortak Motor Aktif/g, 'Shared Engine Active')
+        .replace(/\(Ortak\)/g, '(Shared)')
+        .replace(/\(Dahili\)/g, '(Built-in)')
+        .replace(/Kurulu/g, 'Installed')
+        .replace(/Aktif/g, 'Active')
+        .replace(/Eksik/g, 'Missing');
+    };
+    const locCompPath = (p) => {
+      const s = String(p || '-');
+      if (!isEn) return s;
+      return s
+        .replace(/Kurulu Değil/g, 'Not Installed')
+        .replace(/Varsayılan:/g, 'Default:')
+        .replace(/Hedef:/g, 'Target:')
+        .replace(/Eksik/g, 'Missing')
+        .replace(/Sistem Kayıt Defteri/g, 'System Registry');
+    };
+
     const list = [
-      { key: 'ffmpeg', name: 'FFmpeg & FFprobe (1080p/4K Birleştirici)', icon: '🎬', data: comps.ffmpeg, actionName: '⚡ Otomatik İndir & Kur' },
-      { key: 'vlc', name: 'VLC Media Player (Harici Sinema)', icon: '🚀', data: comps.vlc, actionName: '⚡ Tek Tıkla Sessiz Kur' },
-      { key: 'ytdlp', name: 'yt-dlp Medya Motoru', icon: '⚡', data: comps.ytdlp, actionName: '🔄 Motoru Kur / Güncelle' },
-      { key: 'mutagen', name: 'Mutagen ID3 & Albüm Kapağı Servisi', icon: '🎵', data: comps.mutagen || {installed: false, version: 'Eksik', path: '-', desc: ''}, actionName: '⚡ Mutagen Kur / Onar' },
-      { key: 'cryptodome', name: 'PyCryptodomex Çerez & 4K Kilit Çözücü', icon: '🔐', data: comps.cryptodome || {installed: false, version: 'Eksik', path: '-', desc: ''}, actionName: '⚡ Şifre Çözücü Kur' },
-      { key: 'pillow', name: 'Pillow (PIL) Görsel & Duvar Kağıdı Motoru', icon: '🖼️', data: comps.pillow, actionName: '⚡ Pillow Yükle / Onar' },
-      { key: 'webview2', name: 'Edge Chromium WebView2 (120 FPS)', icon: '🌐', data: comps.webview2, actionName: '⚡ WebView2 İndir & Onar' }
+      { key: 'ffmpeg', name: _t('comp.name_ffmpeg'), desc: _t('comp.desc_ffmpeg'), icon: '🎬', data: comps.ffmpeg, actionName: _t('comp.act_ffmpeg') },
+      { key: 'vlc', name: _t('comp.name_vlc'), desc: _t('comp.desc_vlc'), icon: '🚀', data: comps.vlc, actionName: _t('comp.act_vlc') },
+      { key: 'ytdlp', name: _t('comp.name_ytdlp'), desc: _t('comp.desc_ytdlp'), icon: '⚡', data: comps.ytdlp, actionName: _t('comp.act_ytdlp') },
+      { key: 'mutagen', name: _t('comp.name_mutagen'), desc: _t('comp.desc_mutagen'), icon: '🎵', data: comps.mutagen || {installed: false, version: _t('comp.missing'), path: '-', desc: ''}, actionName: _t('comp.act_mutagen') },
+      { key: 'cryptodome', name: _t('comp.name_cryptodome'), desc: _t('comp.desc_cryptodome'), icon: '🔐', data: comps.cryptodome || {installed: false, version: _t('comp.missing'), path: '-', desc: ''}, actionName: _t('comp.act_cryptodome') },
+      { key: 'pillow', name: _t('comp.name_pillow'), desc: _t('comp.desc_pillow'), icon: '🖼️', data: comps.pillow, actionName: _t('comp.act_pillow') },
+      { key: 'webview2', name: _t('comp.name_webview2'), desc: _t('comp.desc_webview2'), icon: '🌐', data: comps.webview2, actionName: _t('comp.act_webview2') }
     ];
 
     updateMissingServicesBanner(comps);
@@ -5956,7 +6135,7 @@ function renderSystemComponents() {
       if (c.actionName) {
         actionHtml = `
           <button class="btn btn-sm ${isOk ? 'btn-outline' : 'btn-primary'}" id="btn-comp-${c.key}" onclick="triggerComponentInstall('${c.key}', this)">
-            ${c.actionName}
+            ${escapeHtml(c.actionName)}
           </button>
           <span class="comp-status-text" id="status-comp-${c.key}"></span>
         `;
@@ -5965,11 +6144,11 @@ function renderSystemComponents() {
       card.innerHTML = `
         <div class="comp-info">
           <div class="comp-header-row">
-            <span class="comp-title">${c.icon} ${c.name}</span>
-            <span class="comp-badge ${isOk ? 'comp-badge-ok' : 'comp-badge-err'}">${isOk ? '✔ ' + c.data.version : '✖ Eksik'}</span>
+            <span class="comp-title">${c.icon} ${escapeHtml(c.name)}</span>
+            <span class="comp-badge ${isOk ? 'comp-badge-ok' : 'comp-badge-err'}">${isOk ? '✔ ' + escapeHtml(locCompVer(c.data.version)) : '✖ ' + escapeHtml(_t('comp.missing'))}</span>
           </div>
-          <p class="comp-desc">${c.data.desc}</p>
-          <span class="comp-path">Konum: ${escapeHtml(c.data.path)}</span>
+          <p class="comp-desc">${escapeHtml(c.desc)}</p>
+          <span class="comp-path" data-i18n-skip="1">${escapeHtml(_t('comp.location'))} ${escapeHtml(locCompPath(c.data.path))}</span>
         </div>
         <div class="comp-action">
           ${actionHtml}
@@ -6575,11 +6754,11 @@ function applyBackgroundAmbiance(cfg) {
   if (customUrl) {
     if (wpEl) wpEl.style.backgroundImage = `url("${customUrl}")`;
     if (previewBox) previewBox.style.backgroundImage = `url("${customUrl}")`;
-    if (pathLabel) pathLabel.textContent = customPath ? customPath.split(/[\\/]/).pop() : 'Özel görsel aktif';
+    if (pathLabel) pathLabel.textContent = customPath ? customPath.split(/[\\/]/).pop() : _t('bg.custom_active');
   } else {
     if (wpEl) wpEl.style.backgroundImage = 'none';
     if (previewBox) previewBox.style.backgroundImage = '';
-    if (pathLabel) pathLabel.textContent = 'Henüz özel görsel seçilmedi';
+    if (pathLabel) pathLabel.textContent = _t('bg.no_custom');
   }
 
   const opSlider = document.getElementById('slider-bg-opacity');
@@ -6708,12 +6887,12 @@ function updateMissingServicesBanner(comps) {
   }
 
   const serviceLabels = {
-    ffmpeg: 'FFmpeg (1080p/4K Birleştirici)',
+    ffmpeg: _t('comp.name_ffmpeg'),
     vlc: 'VLC Media Player',
-    ytdlp: 'yt-dlp İndirme Motoru',
-    mutagen: 'Mutagen (Albüm Kapağı)',
-    cryptodome: 'PyCryptodomex (Çerez & 4K Kilidi)',
-    pillow: 'Pillow (Görsel Motoru)',
+    ytdlp: _t('comp.name_ytdlp'),
+    mutagen: _t('comp.name_mutagen'),
+    cryptodome: _t('comp.name_cryptodome'),
+    pillow: _t('comp.name_pillow'),
     webview2: 'Edge WebView2'
   };
 
@@ -6725,7 +6904,7 @@ function updateMissingServicesBanner(comps) {
   });
 
   if (missingNames.length > 0) {
-    textEl.innerHTML = `Sisteminizde şu servis(ler) eksik: <strong>${missingNames.join(', ')}</strong>. Uygulama sorunsuz çalışmaya devam eder; tam özellikler için <strong>Ayarlar &gt; Bileşenler</strong> sekmesinden tek tıkla indirebilirsiniz.`;
+    textEl.textContent = _t('banner.missing_desc_list', { items: missingNames.join(', ') });
     banner.style.display = 'flex';
   } else {
     banner.style.display = 'none';
@@ -6853,7 +7032,7 @@ function applyObsSettingsUI(cfg) {
     if (isDynamicPort) {
       portWarningBadge.style.display = 'flex';
       if (portWarningText) {
-        portWarningText.textContent = `Varsayılan port meşgul olduğundan dinamik port (${activePort}) tahsis edildi, OBS linkini güncelleyiniz`;
+        portWarningText.textContent = _t('obs.port_warning_dyn', { port: activePort });
       }
     } else {
       portWarningBadge.style.display = 'none';
@@ -7209,7 +7388,7 @@ function renderFollowedChannelsBars() {
   }
   const promoSub = document.getElementById('cssp-subtext');
   if (promoSub) {
-    promoSub.textContent = list.length > 0 ? `${list.length} takip edilen kanal` : '';
+    promoSub.textContent = list.length > 0 ? _t('ch.followed_count', { count: list.length }) : '';
   }
 
   // 1. Ana Ekrandaki (İndirici Sekmesi) Hızlı Kanal Butonları
@@ -7229,7 +7408,7 @@ function renderFollowedChannelsBars() {
         const avatarSrc = ch.thumbnail || 'app_icon.png';
         pill.innerHTML = `
           <img src="${escapeAttr(avatarSrc)}" class="fcp-avatar" onerror="this.src='app_icon.png'">
-          <span class="fcp-name">${escapeHtml(ch.name)}</span>
+          <span class="fcp-name" data-i18n-skip="1">${escapeHtml(ch.name)}</span>
         `;
         pill.onclick = () => {
           switchTab('tab-kanallar');
@@ -7246,7 +7425,7 @@ function renderFollowedChannelsBars() {
   if (hubStrip) {
     hubStrip.innerHTML = '';
     if (list.length === 0) {
-      hubStrip.innerHTML = `<div class="empty-followed-hint">Henüz takip edilen kanal yok. <b>"➕ Ekle"</b> ile kanal arayabilirsiniz.</div>`;
+      hubStrip.innerHTML = `<div class="empty-followed-hint">${escapeHtml(_t('ch.no_followed'))}</div>`;
     } else {
       list.forEach(ch => {
         const isActive = state.activeChannelInfo &&
@@ -7258,10 +7437,10 @@ function renderFollowedChannelsBars() {
         item.innerHTML = `
           <img src="${escapeAttr(avatarSrc)}" class="fsi-avatar" onerror="this.src='app_icon.png'">
           <div class="fsi-info">
-            <span class="fsi-name" title="${escapeAttr(ch.name)}">${escapeHtml(ch.name)}</span>
-            <span class="fsi-sub">${escapeHtml(ch.subscribers || ch.handle || 'Kanal')}</span>
+            <span class="fsi-name" data-i18n-skip="1" title="${escapeAttr(ch.name)}">${escapeHtml(ch.name)}</span>
+            <span class="fsi-sub" data-i18n-skip="1">${escapeHtml(ch.subscribers || ch.handle || _t('ch.badge'))}</span>
           </div>
-          <button class="fsi-unfollow-btn" title="Takipten Çıkar">✕</button>
+          <button class="fsi-unfollow-btn" title="${escapeAttr(_t('queue.remove'))}">✕</button>
         `;
         item.onclick = (e) => {
           if (e.target.closest('.fsi-unfollow-btn')) return;
@@ -7368,6 +7547,7 @@ function handleChannelSearch() {
 }
 
 function renderChannelSearchResults(channels, queryLabel = '') {
+  state.lastChannelSearchResults = Array.isArray(channels) ? channels : [];
   const box = document.getElementById('channel-search-results-box');
   const grid = document.getElementById('channel-search-results-grid');
   const titleEl = document.getElementById('channel-search-results-title');
@@ -7386,14 +7566,14 @@ function renderChannelSearchResults(channels, queryLabel = '') {
     card.innerHTML = `
       <img src="${escapeAttr(avatarSrc)}" class="crc-avatar" alt="${escapeAttr(ch.name)}" onerror="this.src='app_icon.png'">
       <div class="crc-info">
-        <div class="crc-name" title="${escapeAttr(ch.name)}">${escapeHtml(ch.name)}</div>
-        <div class="crc-sub">${escapeHtml(ch.subscribers || ch.handle || 'YouTube Kanalı')}</div>
-        ${ch.description ? `<div class="crc-desc">${escapeHtml(ch.description)}</div>` : ''}
+        <div class="crc-name" data-i18n-skip="1" title="${escapeAttr(ch.name)}">${escapeHtml(ch.name)}</div>
+        <div class="crc-sub" data-i18n-skip="1">${escapeHtml(ch.subscribers || ch.handle || _t('ch.badge'))}</div>
+        ${ch.description ? `<div class="crc-desc" data-i18n-skip="1">${escapeHtml(ch.description)}</div>` : ''}
       </div>
       <div class="crc-actions">
-        <button class="btn btn-xs btn-secondary btn-crc-view">📺 Videolar</button>
+        <button class="btn btn-xs btn-secondary btn-crc-view">📺 ${_i18nLang() === 'en' ? 'Videos' : 'Videolar'}</button>
         <button class="btn btn-xs ${isF ? 'btn-primary' : 'btn-outline'} btn-crc-follow">
-          ${isF ? '⭐ Takipte' : '➕ Takip Et'}
+          ${escapeHtml(isF ? _t('dl.following_btn') : _t('dl.follow_btn'))}
         </button>
       </div>
     `;
@@ -7432,7 +7612,11 @@ function openChannelFeed(chData, forceRefresh = false, customLimit = null) {
   state.activeChannelInfo = chData;
   renderFollowedChannelsBars();
 
-  document.getElementById('active-channel-name').textContent = chData.name || 'YouTube Kanalı';
+  const chNameEl = document.getElementById('active-channel-name');
+  if (chNameEl) {
+    chNameEl.setAttribute('data-i18n-skip', '1');
+    chNameEl.textContent = chData.name || _t('ch.badge');
+  }
   const avEl = document.getElementById('active-channel-avatar');
   if (avEl) avEl.src = chData.thumbnail || 'app_icon.png';
   const subEl = document.getElementById('active-channel-subs');
@@ -7454,7 +7638,11 @@ function openChannelFeed(chData, forceRefresh = false, customLimit = null) {
     }
     if (res.channel) {
       state.activeChannelInfo = Object.assign({}, chData, res.channel);
-      document.getElementById('active-channel-name').textContent = state.activeChannelInfo.name || chData.name || 'Kanal';
+      const chNameEl2 = document.getElementById('active-channel-name');
+      if (chNameEl2) {
+        chNameEl2.setAttribute('data-i18n-skip', '1');
+        chNameEl2.textContent = state.activeChannelInfo.name || chData.name || _t('ch.badge');
+      }
       if (state.activeChannelInfo.thumbnail && avEl) {
         avEl.src = state.activeChannelInfo.thumbnail;
       }
@@ -7518,7 +7706,7 @@ function renderChannelVideosGrid(videos) {
   }
 
   if (list.length === 0) {
-    grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;"><p>Bu kanalda görüntülenecek video bulunamadı.</p></div>`;
+    grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;"><p>${escapeHtml(_t('home.empty_videos'))}</p></div>`;
     return;
   }
 
@@ -7530,22 +7718,22 @@ function renderChannelVideosGrid(videos) {
       <span class="sr-row-index">${idx + 1}</span>
       <div class="sr-thumb-wrap">
         <img src="${escapeAttr(v.thumbnail)}" class="sr-thumb" loading="lazy">
-        <div class="sr-thumb-overlay" title="Hemen İzle">
-          <span class="sr-play-badge">▶ İzle</span>
+        <div class="sr-thumb-overlay" title="${escapeAttr(_t('dl.watch_tooltip'))}">
+          <span class="sr-play-badge">▶ ${escapeHtml(_t('dl.watch_btn'))}</span>
         </div>
         ${v.duration_string ? `<span class="sr-duration-pill">${escapeHtml(v.duration_string)}</span>` : ''}
       </div>
       <div class="sr-info">
-        <div class="sr-title" title="${escapeAttr(v.title)}">${escapeHtml(v.title)}</div>
+        <div class="sr-title" data-i18n-skip="1" title="${escapeAttr(v.title)}">${escapeHtml(v.title)}</div>
         <div class="sr-meta">
-          <span class="sr-extra-stat">${escapeHtml(extraMeta || v.channel || (state.activeChannelInfo && state.activeChannelInfo.name) || '')}</span>
+          <span class="sr-extra-stat" data-i18n-skip="1">${escapeHtml(extraMeta || v.channel || (state.activeChannelInfo && state.activeChannelInfo.name) || '')}</span>
         </div>
       </div>
       <div class="sr-actions sr-actions-quad">
-        <button class="btn btn-sm btn-primary btn-cv-watch" title="İndirmeden HD İzle">▶ İzle</button>
-        <button class="btn btn-sm btn-secondary btn-cv-listen" title="Müzik Olarak Dinle">🎧</button>
-        <button class="btn btn-sm btn-success btn-cv-dl" title="Hemen İndir">⚡ İndir</button>
-        <button class="btn btn-sm btn-outline btn-cv-queue" title="Kuyruğa Ekle">➕</button>
+        <button class="btn btn-sm btn-primary btn-cv-watch" title="${escapeAttr(_t('dl.watch_tooltip'))}">▶ ${escapeHtml(_t('dl.watch_btn'))}</button>
+        <button class="btn btn-sm btn-secondary btn-cv-listen" title="${escapeAttr(_t('dl.listen_tooltip'))}">🎧</button>
+        <button class="btn btn-sm btn-success btn-cv-dl" title="${escapeAttr(_t('dl.download_now_btn'))}">${escapeHtml(_t('dl.download_now_btn'))}</button>
+        <button class="btn btn-sm btn-outline btn-cv-queue" title="${escapeAttr(_t('dl.add_queue_btn'))}">➕</button>
       </div>
     `;
 
@@ -7627,12 +7815,14 @@ function loadMusicRecommendations(seedQuery = '', seedVideoId = '', forceRefresh
 function renderMusicRecommendations() {
   const seedBadge = document.getElementById('music-rec-seed-label');
   if (seedBadge) {
-    seedBadge.textContent = `🎯 Baz Alınan: ${state.musicRecSeedLabel || 'Akıllı Keşif'}`;
+    const seedPrefix = _i18nLang() === 'en' ? '🎯 Based on:' : '🎯 Baz Alınan:';
+    const seedVal = (state.musicRecSeedLabel === 'Akıllı Keşif' || !state.musicRecSeedLabel) ? _t('music.smart_discover') : state.musicRecSeedLabel;
+    seedBadge.textContent = `${seedPrefix} ${seedVal}`;
   }
   const subtabCount = document.getElementById('music-rec-tab-badge');
   if (subtabCount) {
     const cnt = (state.musicRecommendations || []).length;
-    subtabCount.textContent = cnt > 0 ? `${cnt} Öneri` : 'Keşfet';
+    subtabCount.textContent = cnt > 0 ? `${cnt} ${_i18nLang() === 'en' ? 'Picks' : 'Öneri'}` : _t('music.badge_discover');
   }
 
   // Tohum (Seed) Çiplerini Oluştur
@@ -7677,22 +7867,22 @@ function renderMusicRecommendations() {
     const row = document.createElement('div');
     row.className = `music-rec-row ${isPlayingThis ? 'playing' : ''}`;
     row.innerHTML = `
-      <div class="mrr-thumb-wrap" title="İndirmeden Hemen Dinle">
+      <div class="mrr-thumb-wrap" title="${escapeAttr(_t('dl.listen_tooltip'))}">
         <img src="${escapeAttr(rec.thumbnail)}" class="mrr-thumb" loading="lazy">
         <div class="mrr-play-overlay">▶</div>
       </div>
       <div class="mrr-info">
-        <div class="mrr-title" title="${escapeAttr(rec.title)}">${escapeHtml(rec.title)}</div>
+        <div class="mrr-title" data-i18n-skip="1" title="${escapeAttr(rec.title)}">${escapeHtml(rec.title)}</div>
         <div class="mrr-sub">
-          <span class="mrr-artist" title="${escapeAttr(rec.channel || '')}">👤 ${escapeHtml(rec.channel || 'YouTube Music')}</span>
+          <span class="mrr-artist" data-i18n-skip="1" title="${escapeAttr(rec.channel || '')}">👤 ${escapeHtml(rec.channel || 'YouTube Music')}</span>
           ${rec.reason ? `<span class="mrr-reason-pill">${escapeHtml(rec.reason)}</span>` : ''}
         </div>
       </div>
       ${rec.duration_string ? `<span class="mrr-duration">${escapeHtml(rec.duration_string)}</span>` : ''}
       <div class="mrr-actions">
-        <button class="btn btn-xs btn-primary btn-mrr-listen" data-tooltip="İndirmeden Müzik Çalarda Hemen Dinle">🎧 Dinle</button>
-        <button class="btn btn-xs btn-secondary btn-mrr-clip" data-tooltip="Video Klibini Sinema Oynatıcısında İzle">🎬 Klip</button>
-        <button class="btn btn-xs btn-success btn-mrr-dl" data-tooltip="MP3 (320kbps) Olarak Kütüphaneye İndir">📥</button>
+        <button class="btn btn-xs btn-primary btn-mrr-listen" data-tooltip="${escapeAttr(_t('dl.listen_tooltip'))}">${escapeHtml(_t('dl.listen_btn'))}</button>
+        <button class="btn btn-xs btn-secondary btn-mrr-clip" data-tooltip="${escapeAttr(_t('dl.watch_tooltip'))}">🎬 ${_i18nLang() === 'en' ? 'Clip' : 'Klip'}</button>
+        <button class="btn btn-xs btn-success btn-mrr-dl" data-tooltip="${escapeAttr(_t('music.download_btn'))}">📥</button>
       </div>
     `;
 
@@ -7938,31 +8128,31 @@ function checkYoutubeAccountStatus() {
         badge.classList.remove('warning');
         badge.classList.add('connected');
       }
-      if (textEl) textEl.textContent = `YouTube: ${displayName} Bağlı`;
+      if (textEl) textEl.textContent = _t('home.badge_connected', { name: displayName });
       if (iconEl) iconEl.textContent = '✅';
-      if (titleEl) titleEl.textContent = `YouTube Hesabınız Bağlandı (${displayName})`;
-      if (descEl) descEl.textContent = status.status_detail || 'Önerilen video ve abonelik akışınız doğrudan hesabınızdan yükleniyor.';
-      if (btnCookie) btnCookie.innerHTML = `<span>👤 ${escapeHtml(displayName)}</span>`;
+      if (titleEl) titleEl.textContent = _t('home.title_connected', { name: displayName });
+      if (descEl) descEl.textContent = (_i18nLang() === 'en') ? _t('home.desc_connected') : (status.status_detail || _t('home.desc_connected'));
+      if (btnCookie) btnCookie.innerHTML = `<span data-i18n-skip="1">👤 ${escapeHtml(displayName)}</span>`;
     } else if (status.session_expired) {
       if (badge) {
         badge.classList.remove('connected');
         badge.classList.add('warning');
       }
-      if (textEl) textEl.textContent = 'YouTube Oturumu Süresi Doldu';
+      if (textEl) textEl.textContent = _t('home.badge_expired');
       if (iconEl) iconEl.textContent = '⚠️';
-      if (titleEl) titleEl.textContent = 'YouTube Oturum Süresi Doldu';
-      if (descEl) descEl.textContent = 'YouTube çerezlerinizin süresi dolmuş. Yenilemek için lütfen tekrar giriş yapın.';
-      if (btnCookie) btnCookie.innerHTML = `<span>⚠️ Oturum Yenile</span>`;
+      if (titleEl) titleEl.textContent = _t('home.title_expired');
+      if (descEl) descEl.textContent = _t('home.desc_expired');
+      if (btnCookie) btnCookie.innerHTML = `<span>${escapeHtml(_t('home.btn_renew_session'))}</span>`;
     } else {
       if (badge) {
         badge.classList.remove('connected');
         badge.classList.remove('warning');
       }
-      if (textEl) textEl.textContent = 'Kişiselleştirilmiş Akış';
+      if (textEl) textEl.textContent = _t('home.badge_personalized');
       if (iconEl) iconEl.textContent = '💡';
-      if (titleEl) titleEl.textContent = 'Kişiselleştirilmiş Akış Modu';
-      if (descEl) descEl.textContent = status.status_detail || 'Takip edilen kanallar, izleme geçmişi ve Türkiye trendleri akıllıca birleştirildi.';
-      if (btnCookie) btnCookie.innerHTML = `<span>⚙️ Hesap</span>`;
+      if (titleEl) titleEl.textContent = _t('home.title_personalized');
+      if (descEl) descEl.textContent = (_i18nLang() === 'en') ? _t('home.desc_personalized') : (status.status_detail || _t('home.desc_personalized'));
+      if (btnCookie) btnCookie.innerHTML = `<span>${escapeHtml(_t('home.account_btn'))}</span>`;
     }
   }).catch(() => {});
 }
@@ -8133,29 +8323,46 @@ function renderHomeFeed() {
       window.openChannelByNameOrUrl(v.channel, v.channel_url, v.channel_id, v.thumbnail);
     };
 
+    const locReason = (r) => {
+      if (!r || _i18nLang() !== 'en') return r || '';
+      return String(r)
+        .replace(/Sana Özel/gi, 'For You')
+        .replace(/Önerilen/gi, 'Recommended')
+        .replace(/Takip Edilen/gi, 'Following')
+        .replace(/Takip/gi, 'Following')
+        .replace(/Trendler/gi, 'Trending')
+        .replace(/Popüler/gi, 'Popular')
+        .replace(/Müzik/gi, 'Music')
+        .replace(/Oyun/gi, 'Gaming');
+    };
+    const watchLbl = '🎬 ' + _t('dl.watch_btn');
+    const listenLbl = _t('dl.listen_btn');
+    const dlTitle = _t('dl.download_now_btn').replace(/^⚡\s*/, '');
+    const reasonText = locReason(v.reason);
+
     if (isListMode) {
       // Kompakt Liste Satırı (Boyuna kısa, enine uzun, daha fazla video sığdıran mod)
       const row = document.createElement('div');
       row.className = 'home-video-row';
       row.innerHTML = `
-        <div class="hvr-thumb-wrap" title="1080p HD İzle">
+        <div class="hvr-thumb-wrap" title="1080p HD">
           <img src="${escapeAttr(v.thumbnail)}" class="hvr-thumb" loading="lazy">
           <div class="hvr-play-overlay">▶</div>
           ${v.duration_string ? `<span class="hvr-duration">${escapeHtml(v.duration_string)}</span>` : ''}
         </div>
         <div class="hvr-info">
-          <div class="hvr-title" title="${escapeAttr(v.title)}">${escapeHtml(v.title)}</div>
+          <div class="hvr-title" data-i18n-skip="1" title="${escapeAttr(v.title)}">${escapeHtml(v.title)}</div>
           <div class="hvr-sub">
-            <span class="hvr-channel-link" title="Kanal içeriklerini görüntüle">👤 ${escapeHtml(v.channel || 'YouTube')}</span>
-            ${v.views ? `<span>• 👁️ ${escapeHtml(v.views)}</span>` : ''}
-            ${v.published ? `<span>• 🕒 ${escapeHtml(v.published)}</span>` : ''}
-            ${v.reason ? `<span class="hvr-reason-pill">${escapeHtml(v.reason)}</span>` : ''}
+            <span class="hvr-channel-link" data-i18n-skip="1" title="${escapeAttr(_t('dl.preview_channel_title'))}">👤 ${escapeHtml(v.channel || 'YouTube')}</span>
+            ${v.views ? `<span data-i18n-skip="1">• 👁️ ${escapeHtml(v.views)}</span>` : ''}
+            ${v.published ? `<span data-i18n-skip="1">• 🕒 ${escapeHtml(v.published)}</span>` : ''}
+            ${reasonText ? `<span class="hvr-reason-pill">${escapeHtml(reasonText)}</span>` : ''}
           </div>
         </div>
         <div class="hvr-actions">
-          <button class="btn btn-xs btn-primary btn-hvr-watch" title="Sinema Oynatıcısında HD İzle">🎬 İzle</button>
-          <button class="btn btn-xs btn-outline btn-hvr-listen" title="Müzik Çalarda Dinle">🎧 Dinle</button>
-          <button class="btn btn-xs btn-success btn-hvr-dl" title="İndir">📥</button>
+          <button class="btn btn-xs btn-primary btn-hvr-watch" title="${escapeAttr(_t('dl.watch_tooltip'))}">${escapeHtml(watchLbl)}</button>
+          <button class="btn btn-xs btn-outline btn-hvr-listen" title="${escapeAttr(_t('dl.listen_tooltip'))}">${escapeHtml(listenLbl)}</button>
+          <button class="btn btn-xs btn-success btn-hvr-dl" title="${escapeAttr(dlTitle)}">📥</button>
         </div>
       `;
 
@@ -8179,23 +8386,23 @@ function renderHomeFeed() {
       const card = document.createElement('div');
       card.className = 'home-video-card';
       card.innerHTML = `
-        <div class="hvc-thumb-wrap" title="1080p HD İzle">
+        <div class="hvc-thumb-wrap" title="1080p HD">
           <img src="${escapeAttr(v.thumbnail)}" class="hvc-thumb" loading="lazy">
           <div class="hvc-play-overlay">▶</div>
-          ${v.reason ? `<span class="hvc-reason-badge">${escapeHtml(v.reason)}</span>` : ''}
+          ${reasonText ? `<span class="hvc-reason-badge">${escapeHtml(reasonText)}</span>` : ''}
           ${v.duration_string ? `<span class="hvc-duration">${escapeHtml(v.duration_string)}</span>` : ''}
         </div>
         <div class="hvc-body">
-          <div class="hvc-title" title="${escapeAttr(v.title)}">${escapeHtml(v.title)}</div>
-          <div class="hvc-channel" title="Kanal içeriklerini görüntüle: ${escapeAttr(v.channel || '')}">👤 ${escapeHtml(v.channel || 'YouTube')}</div>
+          <div class="hvc-title" data-i18n-skip="1" title="${escapeAttr(v.title)}">${escapeHtml(v.title)}</div>
+          <div class="hvc-channel" data-i18n-skip="1" title="${escapeAttr(_t('dl.preview_channel_title'))}">👤 ${escapeHtml(v.channel || 'YouTube')}</div>
           <div class="hvc-meta-row">
-            ${v.views ? `<span>👁️ ${escapeHtml(v.views)}</span>` : ''}
-            ${v.published ? `<span>• 🕒 ${escapeHtml(v.published)}</span>` : ''}
+            ${v.views ? `<span data-i18n-skip="1">👁️ ${escapeHtml(v.views)}</span>` : ''}
+            ${v.published ? `<span data-i18n-skip="1">• 🕒 ${escapeHtml(v.published)}</span>` : ''}
           </div>
           <div class="hvc-actions-row">
-            <button class="btn btn-xs btn-primary btn-hvc-watch" title="Sinema Oynatıcısında HD İzle">🎬 İzle</button>
-            <button class="btn btn-xs btn-outline btn-hvc-listen" title="Müzik Çalarda Dinle">🎧 Dinle</button>
-            <button class="btn btn-xs btn-success btn-hvc-dl" title="İndir">📥</button>
+            <button class="btn btn-xs btn-primary btn-hvc-watch" title="${escapeAttr(_t('dl.watch_tooltip'))}">${escapeHtml(watchLbl)}</button>
+            <button class="btn btn-xs btn-outline btn-hvc-listen" title="${escapeAttr(_t('dl.listen_tooltip'))}">${escapeHtml(listenLbl)}</button>
+            <button class="btn btn-xs btn-success btn-hvc-dl" title="${escapeAttr(dlTitle)}">📥</button>
           </div>
         </div>
       `;

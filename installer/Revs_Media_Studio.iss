@@ -34,10 +34,38 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
+LanguageDetectionMethod=uilanguage
+ShowLanguageDialog=no
 
 [Languages]
-Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
+
+[CustomMessages]
+english.UninstallApp=Uninstall {#MyAppName}
+turkish.UninstallApp={#MyAppName} Kaldır
+english.LaunchApp=Launch {#MyAppName}
+turkish.LaunchApp={#MyAppName} uygulamasını başlat
+english.LibPageTitle=Media Library Folder
+turkish.LibPageTitle=Medya Kütüphanesi Klasörü
+english.LibPageSub=Choose where downloaded videos, music, and series will be stored.
+turkish.LibPageSub=İndirilen video, müzik ve dizilerin saklanacağı klasörü seçin.
+english.LibPageDesc=The default folder is set to C:\Revs_Library\Media. You may choose another drive (e.g. D:\Revs_Library\Media) if preferred.
+turkish.LibPageDesc=Varsayılan klasör C:\Revs_Library\Media olarak ayarlanmıştır. İsterseniz başka bir sürücü (ör. D:\Revs_Library\Media) seçebilirsiniz.
+english.LibPagePrompt=Library Folder:
+turkish.LibPagePrompt=Kütüphane Klasörü:
+english.DlPageTitle=Downloading Required Components
+turkish.DlPageTitle=Gerekli Bileşenler İndiriliyor
+english.DlPageSub=Missing system components (WebView2, yt-dlp, FFmpeg) are being downloaded automatically...
+turkish.DlPageSub=Eksik sistem bileşenleri (WebView2, yt-dlp, FFmpeg) otomatik olarak indiriliyor...
+english.OfflineWarn1=Some missing components could not be downloaded (offline environment or network block):
+turkish.OfflineWarn1=Eksik bileşenlerden bazıları indirilemedi (çevrimdışı ortam veya ağ engeli):
+english.OfflineWarn2=Do you want to continue installation without these components? (They can be installed later from Settings > Components.)
+turkish.OfflineWarn2=Kuruluma bu bileşenler olmadan devam etmek ister misiniz? (Uygulama içi Ayarlar > Bileşenler sekmesinden daha sonra kurulabilir.)
+english.KeepDataPrompt=Do you want to keep your downloaded media library and application settings?%n%nYES: Your library and settings remain safe (Recommended).%nNO: Settings/cache under C:\ProgramData\Revs\MediaStudio will be removed (your downloaded media files are never deleted).
+turkish.KeepDataPrompt=İndirilen medya kütüphaneniz ve uygulama ayarlarınız korunsun mu?%n%nEVET: Kütüphaneniz ve ayarlarınız güvende kalır (Önerilen).%nHAYIR: C:\ProgramData\Revs\MediaStudio içindeki ayar/önbellek verileri silinir (indirilen medya dosyalarınız silinmez).
+english.RemoveSharedPrompt=No other Revs application was detected. Do you also want to remove shared media tools (C:\Program Files\Revs\Shared\bin — yt-dlp & FFmpeg)?
+turkish.RemoveSharedPrompt=Başka bir Revs uygulaması tespit edilmedi. Ortak medya araçları (C:\Program Files\Revs\Shared\bin — yt-dlp & FFmpeg) de kaldırılsın mı?
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -62,11 +90,11 @@ Source: "..\dist\Revs_Media_Studio\*"; DestDir: "{app}"; Flags: ignoreversion re
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{group}\{#MyAppName} Kaldır"; Filename: "{uninstallexe}"
+Name: "{group}\{cm:UninstallApp}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{#MyAppName} uygulamasını başlat"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: files; Name: "{app}\installed_mode.flag"
@@ -146,18 +174,18 @@ procedure InitializeWizard();
 begin
   LibraryDirPage := CreateInputDirPage(
     wpSelectDir,
-    'Medya Kütüphanesi Klasörü',
-    'İndirilen video, müzik ve dizilerin saklanacağı klasörü seçin.',
-    'Varsayılan klasör C:\Revs_Library\Media olarak ayarlanmıştır. İsterseniz başka bir sürücü (ör. D:\Revs_Library\Media) seçebilirsiniz.',
+    CustomMessage('LibPageTitle'),
+    CustomMessage('LibPageSub'),
+    CustomMessage('LibPageDesc'),
     False,
     'Media'
   );
-  LibraryDirPage.Add('Kütüphane Klasörü:');
+  LibraryDirPage.Add(CustomMessage('LibPagePrompt'));
   LibraryDirPage.Values[0] := 'C:\Revs_Library\Media';
 
   DownloadPage := CreateDownloadPage(
-    'Gerekli Bileşenler İndiriliyor',
-    'Eksik sistem bileşenleri (WebView2, yt-dlp, FFmpeg) otomatik olarak indiriliyor...',
+    CustomMessage('DlPageTitle'),
+    CustomMessage('DlPageSub'),
     @OnDownloadProgress
   );
 end;
@@ -198,9 +226,9 @@ begin
           if not WizardSilent then
           begin
             Answer := MsgBox(
-              'Eksik bileşenlerden bazıları indirilemedi (çevrimdışı ortam veya ağ engeli):' + #13#10 +
+              CustomMessage('OfflineWarn1') + #13#10 +
               GetExceptionMessage + #13#10#13#10 +
-              'Kuruluma bu bileşenler olmadan devam etmek ister misiniz? (Uygulama içi Ayarlar > Bileşenler sekmesinden daha sonra kurulabilir.)',
+              CustomMessage('OfflineWarn2'),
               mbConfirmation,
               MB_YESNO
             );
@@ -369,9 +397,7 @@ begin
     if not UninstallSilent then
     begin
       KeepDataAnswer := MsgBox(
-        'İndirilen medya kütüphaneniz ve uygulama ayarlarınız korunsun mu?' + #13#10#13#10 +
-        'EVET: Kütüphaneniz ve ayarlarınız güvende kalır (Önerilen).' + #13#10 +
-        'HAYIR: C:\ProgramData\Revs\MediaStudio içindeki ayar/önbellek verileri silinir (indirilen medya dosyalarınız silinmez).',
+        CustomMessage('KeepDataPrompt'),
         mbConfirmation,
         MB_YESNO
       );
@@ -386,7 +412,7 @@ begin
     if (not HasOtherRevsAppsInstalled()) and (not UninstallSilent) then
     begin
       if MsgBox(
-        'Başka bir Revs uygulaması tespit edilmedi. Ortak medya araçları (C:\Program Files\Revs\Shared\bin — yt-dlp & FFmpeg) de kaldırılsın mı?',
+        CustomMessage('RemoveSharedPrompt'),
         mbConfirmation,
         MB_YESNO
       ) = IDYES then
