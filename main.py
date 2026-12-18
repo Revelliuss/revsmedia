@@ -429,7 +429,7 @@ def ensure_yt_dlp():
 # ==================== UYGULAMA KİMLİĞİ & MERKEZİ KLASÖR MİMARİSİ ====================
 APP_ID = "revs_media_studio"
 APP_NAME = "Revs Media Studio"
-APP_VERSION = "5.0.3"
+APP_VERSION = "5.1.0"
 
 USER_PROFILE = os.environ.get("USERPROFILE", os.path.expanduser("~"))
 LEGACY_TYPO_DIR = os.path.join(USER_PROFILE, "Revs_Vi_Libary")
@@ -463,7 +463,7 @@ _PY_I18N_MESSAGES = {
         "comp_wv2_dl": "Microsoft kurulum paketi indiriliyor...",
         "stream_invalid_url": "Geçersiz bağlantı",
         "stream_resolve_failed": "Canlı akış bağlantısı çözümlenemedi.",
-        "dizisol_unavailable": "Bu içeriğin yayın bağlantısı DiziSol / CDN sunucularında erişilebilir değil veya süresi dolmuş.",
+        "dizisol_unavailable": "Bu içeriğin yayın bağlantısı sunucularda erişilebilir değil veya süresi dolmuş.",
     },
     "en": {
         "dlg_media_files": "Media Files (*.mp4;*.mp3;*.wav;*.flac;*.mkv;*.webm;*.avi;*.mov)",
@@ -479,7 +479,7 @@ _PY_I18N_MESSAGES = {
         "comp_wv2_dl": "Downloading Microsoft WebView2 installer...",
         "stream_invalid_url": "Invalid link",
         "stream_resolve_failed": "Could not resolve live stream link.",
-        "dizisol_unavailable": "This stream link is unavailable or expired on DiziSol / CDN servers.",
+        "dizisol_unavailable": "This stream link is unavailable or expired on the server.",
     },
 }
 
@@ -2314,7 +2314,41 @@ class YtdlQuietLogger:
 # ==================== UYGULAMA API KOPRUSU ====================
 
 _THUMB_CACHE = {}
+_AUDIO_DURATION_CACHE = {}
 _CACHED_FFMPEG_PATH = None
+
+
+def _get_cached_audio_duration(full_p, mtime):
+    """Mutagen ile yerel ses dosyasının süresini (sn) milisaniyeler içinde okur ve bellek önbelleğinde saklar."""
+    key = (full_p, mtime)
+    if key in _AUDIO_DURATION_CACHE:
+        return _AUDIO_DURATION_CACHE[key]
+    dur = 0.0
+    try:
+        import mutagen
+        mf = mutagen.File(full_p)
+        if mf is not None and getattr(mf, "info", None) and getattr(mf.info, "length", None):
+            dur = max(0.0, float(mf.info.length))
+    except Exception:
+        dur = 0.0
+    if len(_AUDIO_DURATION_CACHE) > 2000:
+        _AUDIO_DURATION_CACHE.clear()
+    _AUDIO_DURATION_CACHE[key] = dur
+    return dur
+
+
+def _format_duration_mmss(seconds):
+    try:
+        s = int(round(float(seconds or 0)))
+    except Exception:
+        s = 0
+    if s <= 0:
+        return ""
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    if h > 0:
+        return f"{h}:{m:02d}:{sec:02d}"
+    return f"{m}:{sec:02d}"
 _CACHED_FFMPEG_TS = 0.0
 _LIB_CACHE = {"ts": 0.0, "dir": "", "data": None}
 
@@ -3772,14 +3806,16 @@ def resolve_dizisol_series_playlist(url_or_slug):
 
     return {
         "type": "playlist",
-        "platform": "DiziSol",
-        "id": f"dizisol_{tmdb_id}",
+        "platform": "WebPortal",
+        "is_series_portal": True,
+        "has_audio_options": True,
+        "id": f"series_{tmdb_id}",
         "title": f"{series_title} (Tüm Bölümler)",
         "series_name": series_title,
-        "channel": "DiziSol",
-        "channel_url": "https://dizisol.com",
+        "channel": "Web Medya",
+        "channel_url": "",
         "thumbnail": poster,
-        "extractor": "DiziSol",
+        "extractor": "WebPortal",
         "entries": entries
     }
 
@@ -3881,7 +3917,7 @@ def resolve_dizisol_media(url, pref_audio="sub", title_hint=""):
                     "success": False,
                     "not_found": True,
                     "status": http_err_code,
-                    "error": f"DiziSol sayfası bulunamadı (HTTP {http_err_code})."
+                    "error": f"Sayfa bulunamadı (HTTP {http_err_code})."
                 }
         except Exception as e_html:
             print(f"[Revs-Warn] resolve_dizisol_media HTML sayfası alınamadı: {e_html}")
@@ -4896,12 +4932,148 @@ def _fetch_youtube_account_profile(cookie_file):
 
 
 
+# ==================== OTOMATİK MÜZİK (RADYO) KATI FİLTRE & ZAMAN AŞIMI YARDIMCILARI ====================
+RADIO_MIN_DURATION_SEC = 75
+RADIO_MAX_DURATION_SEC = 540
+RADIO_RECENT_HISTORY_LIMIT = 25
+RADIO_PREFETCH_TTL_SEC = 1080  # 18 dakika
+RADIO_OP_TIMEOUT_SEC = 12.0
+
+RADIO_NEGATIVE_KEYWORDS = (
+    "podcast", "interview", "röportaj", "roportaj", "reaction", "tepki",
+    "gameplay", "oynanış", "oynanis", "trailer", "fragman", "vlog",
+    "review", "inceleme", "shorts", "full album", "1 hour", "1 saat",
+    "compilation", "bölüm", "bolum", "özet", "ozet", "live stream",
+    "canlı yayın", "canli yayin", "haber", "belgesel"
+)
+
+
+def _normalize_music_dedup_key(text):
+    """Başlık bazlı tekrar kontrolü için normalize metin anahtarı üretir."""
+    raw = str(text or "").strip().lower()
+    if not raw:
+        return ""
+    raw = re.sub(r'\.[a-z0-9]{2,4}$', '', raw)
+    raw = re.sub(r'\((?:official|lyrics?|audio|video|hd|hq|4k|klip|remastered|visualizer)[^)]*\)', '', raw)
+    raw = re.sub(r'\[(?:official|lyrics?|audio|video|hd|hq|4k|klip|remastered|visualizer)[^\]]*\]', '', raw)
+    return re.sub(r'\W+', '', raw)
+
+
+def _parse_duration_to_seconds(val):
+    """Saniye (int/float) veya 'MM:SS' / 'HH:MM:SS' dizesini saniyeye çevirir."""
+    if val is None:
+        return 0
+    if isinstance(val, (int, float)):
+        return int(val) if val > 0 else 0
+    s = str(val).strip()
+    if not s or s == "--:--":
+        return 0
+    if s.isdigit():
+        return int(s)
+    parts = [int(p) for p in re.findall(r'\d+', s)]
+    if len(parts) == 3:
+        return parts[0] * 3600 + parts[1] * 60 + parts[2]
+    if len(parts) == 2:
+        return parts[0] * 60 + parts[1]
+    return parts[0] if parts else 0
+
+
+def _is_valid_radio_music_candidate(cand, recent_ids=None, recent_titles=None):
+    """
+    Katı Otomatik Müzik (Radyo) adayı doğrulaması:
+    - Süre: yalnızca 75–540 saniye arası
+    - Negatif anahtar kelime (başlık + kanal): podcast, interview, gameplay, reaction, fragman vb. reddedilir
+    - Son 25 çalınan parça (video_id + normalize başlık) reddedilir
+    """
+    if not isinstance(cand, dict):
+        return False, "invalid_candidate"
+
+    vid = str(cand.get("id") or cand.get("video_id") or "").strip()
+    title = str(cand.get("title") or cand.get("name") or "").strip()
+    channel = str(cand.get("channel") or cand.get("uploader") or cand.get("artist") or "").strip()
+    if not title:
+        return False, "empty_title"
+
+    dur_sec = _parse_duration_to_seconds(cand.get("duration") if cand.get("duration") is not None else cand.get("duration_string"))
+    if dur_sec < RADIO_MIN_DURATION_SEC or dur_sec > RADIO_MAX_DURATION_SEC:
+        return False, f"duration_out_of_range:{dur_sec}"
+
+    haystack = f"{title} {channel}".lower()
+    for kw in RADIO_NEGATIVE_KEYWORDS:
+        if kw in haystack:
+            return False, f"negative_keyword:{kw}"
+
+    if recent_ids and vid and vid in recent_ids:
+        return False, "recent_video_id"
+
+    norm_t = _normalize_music_dedup_key(title)
+    if recent_titles and norm_t and norm_t in recent_titles:
+        return False, "recent_title"
+
+    return True, "ok"
+
+
+def _score_radio_music_candidate(cand):
+    """Gerçek müzik kanallarını (Music kategorisi, - Topic, VEVO, Official Artist, artist/track meta) en üste taşır."""
+    if not isinstance(cand, dict):
+        return 0
+    score = 0
+    cats = [str(c).strip().lower() for c in (cand.get("categories") or [])]
+    if "music" in cats or "müzik" in cats:
+        score += 40
+    ch = str(cand.get("channel") or cand.get("uploader") or "").strip()
+    ch_low = ch.lower()
+    if ch_low.endswith("- topic") or " - topic" in ch_low:
+        score += 35
+    elif "vevo" in ch_low or "official artist" in ch_low or "records" in ch_low or "music" in ch_low:
+        score += 30
+    if str(cand.get("artist") or "").strip() or str(cand.get("track") or "").strip():
+        score += 25
+    if cand.get("from_ytm_radio"):
+        score += 15
+    title_low = str(cand.get("title") or "").lower()
+    if " - " in title_low or "official audio" in title_low or "official music video" in title_low:
+        score += 10
+    return score
+
+
+def _run_with_timeout(fn, timeout=RADIO_OP_TIMEOUT_SEC):
+    """Verilen fonksiyonu daemon thread üzerinde sert zaman aşımıyla (maks. timeout sn) çalıştırır."""
+    box = {"done": False, "ok": False, "val": None, "err": None}
+
+    def _runner():
+        try:
+            box["val"] = fn()
+            box["ok"] = True
+        except Exception as e:
+            box["err"] = e
+        finally:
+            box["done"] = True
+
+    t = threading.Thread(target=_runner, daemon=True)
+    t.start()
+    t.join(timeout=max(0.05, float(timeout)))
+    if not box["done"]:
+        return False, TimeoutError(f"Operation timed out after {timeout}s")
+    if not box["ok"]:
+        return False, box["err"] or RuntimeError("Operation failed")
+    return True, box["val"]
+
+
 class AppApi:
     def __init__(self):
         global _APP_API_REF
         _APP_API_REF = self
         self._mini_visible = False
         self._mini_pinned = True
+        self._radio_lock = threading.Lock()
+        self._radio_generation = 0
+        self._radio_pool = []
+        self._radio_prepared = None
+        self._radio_preparing = False
+        self._radio_resolving = False
+        self._radio_recent_ids = collections.deque(maxlen=RADIO_RECENT_HISTORY_LIMIT)
+        self._radio_recent_titles = collections.deque(maxlen=RADIO_RECENT_HISTORY_LIMIT)
         self._is_pinned = False
         self._download_queue = []
         self._queue_lock = threading.Lock()
@@ -5548,12 +5720,14 @@ class AppApi:
                 "title": title,
                 "url": query,
                 "stream_url": stream_u,
-                "channel": "DiziSol",
-                "channel_url": "https://dizisol.com",
+                "channel": "Web Medya",
+                "channel_url": "",
                 "duration_string": "--:--",
                 "thumbnail": thumb,
-                "extractor": "DiziSol",
-                "platform": "DiziSol",
+                "extractor": "WebPortal",
+                "platform": "WebPortal",
+                "is_series_portal": True,
+                "has_audio_options": True,
                 "available_audio": av_audio,
                 "available_qualities": av_qualities,
                 "subtitles": subs,
@@ -5566,7 +5740,9 @@ class AppApi:
                     "url": query,
                     "stream_url": stream_u,
                     "thumbnail": thumb,
-                    "channel": "DiziSol",
+                    "channel": "Web Medya",
+                    "is_series_portal": True,
+                    "has_audio_options": True,
                     "available_audio": av_audio,
                     "available_qualities": av_qualities,
                     "subtitles": subs,
@@ -6573,8 +6749,9 @@ class AppApi:
                     "needs_audio": False,
                     "vcodec": str(active_q_obj.get("vcodec") or "avc1"),
                     "name": diz_title,
-                    "series": "DiziSol",
-                    "channel": "DiziSol",
+                    "series": "Web Medya",
+                    "channel": "Web Medya",
+                    "is_series_portal": True,
                     "thumbnail": diz_thumb,
                     "thumb_url": diz_thumb,
                     "duration": 0,
@@ -8019,51 +8196,122 @@ class AppApi:
 
             return False
 
-        def _try_add_rec(vid, title, dur_str, channel, ch_id="", ch_url="", reason_tag=""):
+        recent_ids, recent_titles = self._get_radio_recent_sets()
+
+        def _try_add_rec(vid, title, dur_str, channel, ch_id="", ch_url="", reason_tag="", duration_sec=None, categories=None, artist="", track="", from_ytm_radio=False):
             if not vid or vid in seen_ids or not title:
                 return
             if _is_same_or_variant_of_seed(title, channel):
                 return
-            dur_s = _parse_dur_seconds(dur_str)
-            # Çok kısa (<40sn Shorts) veya aşırı uzun (>25dk saatlik loop) videoları ele
-            if dur_s < 40 or dur_s > 1500:
+
+            dur_val = _parse_duration_to_seconds(duration_sec if duration_sec is not None else dur_str)
+            cand_meta = {
+                "id": vid,
+                "title": title,
+                "channel": channel or "",
+                "duration": dur_val,
+                "duration_string": dur_str or _format_duration_mmss(dur_val) or "--:--",
+                "categories": categories or [],
+                "artist": artist or "",
+                "track": track or "",
+                "from_ytm_radio": bool(from_ytm_radio),
+            }
+            valid_ok, _reject_reason = _is_valid_radio_music_candidate(
+                cand_meta, recent_ids=recent_ids, recent_titles=recent_titles
+            )
+            if not valid_ok:
                 return
 
             c_art, _, _ = self._clean_music_title_and_artist(title, channel)
             art_key = (c_art or channel or "Unknown").lower()
             if artist_counts.get(art_key, 0) >= 3:
-                # Tek bir sanatçıdan en fazla 3 şarkı alarak geniş çeşitlilik sağla
                 return
 
             artist_counts[art_key] = artist_counts.get(art_key, 0) + 1
             seen_ids.add(vid)
             clean_ch = re.sub(r'\s*-\s*Topic$', '', str(channel or "YouTube Music"), flags=re.I)
+            score = _score_radio_music_candidate(cand_meta)
             recommendations.append({
                 "id": vid,
                 "title": title,
                 "url": f"https://www.youtube.com/watch?v={vid}",
-                "duration_string": dur_str or "--:--",
+                "duration": dur_val,
+                "duration_string": cand_meta["duration_string"],
                 "channel": clean_ch,
+                "raw_channel": str(channel or ""),
                 "channel_id": ch_id,
                 "channel_url": ch_url,
                 "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
-                "reason": reason_tag or f"✨ '{active_clean[:28]}' tarzında benzer müzik"
+                "reason": reason_tag or f"✨ '{active_clean[:28]}' tarzında benzer müzik",
+                "score": score,
             })
 
-        # ADIM 1: Video ID yoksa sadece tohum şarkının YouTube ID'sini bul (şarkının kendi sonuçlarını öneriye EKLEME)
+        # ADIM 1: Video ID yoksa sadece tohum şarkının YouTube ID'sini bul
         if not active_vid:
-            seed_sr = self._direct_youtube_search_fallback(active_clean)
-            if seed_sr and seed_sr.get("entries"):
+            ok_s, seed_sr = _run_with_timeout(lambda: self._direct_youtube_search_fallback(active_clean), timeout=RADIO_OP_TIMEOUT_SEC)
+            if ok_s and seed_sr and seed_sr.get("entries"):
                 first_hit = seed_sr["entries"][0]
                 active_vid = first_hit.get("id") or ""
-                seen_ids.add(active_vid)
+                if active_vid:
+                    seen_ids.add(active_vid)
 
-        # ADIM 2: YouTube'un kendi Algoritmik Müzik Radyosu / Mix'i (RD...) - Dinleyicilerin dinlediği benzer şarkılar
+        # ADIM 2A: YouTube Music Radyo Karışımı (RDAMVM<id> / RD<id> flat playlist) — 1. Öncelik
         if active_vid and len(active_vid) == 11:
+            for mix_cand_url in (
+                f"https://music.youtube.com/watch?v={active_vid}&list=RDAMVM{active_vid}",
+                f"https://music.youtube.com/watch?v={active_vid}&list=RD{active_vid}",
+            ):
+                if len(recommendations) >= 8:
+                    break
+                try:
+                    def _extract_ytm_mix(u=mix_cand_url):
+                        yt_mod = ensure_yt_dlp()
+                        if not yt_mod:
+                            return None
+                        opts = {
+                            "extract_flat": True,
+                            "playlistend": 25,
+                            "skip_download": True,
+                            "quiet": True,
+                            "no_warnings": True,
+                            "ignoreerrors": True,
+                            "nocheckcertificate": True,
+                            "socket_timeout": 5,
+                            "ignoreconfig": True,
+                            "logger": YtdlQuietLogger(),
+                        }
+                        with yt_mod.YoutubeDL(opts) as ydl:
+                            return ydl.extract_info(u, download=False)
+                    ok_m, mix_res = _run_with_timeout(_extract_ytm_mix, timeout=min(5.0, RADIO_OP_TIMEOUT_SEC))
+                    if ok_m and isinstance(mix_res, dict):
+                        for ent in (mix_res.get("entries") or [])[:25]:
+                            if not isinstance(ent, dict):
+                                continue
+                            _try_add_rec(
+                                ent.get("id"),
+                                ent.get("title"),
+                                ent.get("duration_string") or _format_duration_mmss(ent.get("duration")),
+                                ent.get("channel") or ent.get("uploader") or ent.get("artist") or "",
+                                ent.get("channel_id") or "",
+                                ent.get("channel_url") or "",
+                                "📻 YouTube Music Radyosu",
+                                duration_sec=ent.get("duration"),
+                                categories=ent.get("categories") or ["Music"],
+                                artist=ent.get("artist") or "",
+                                track=ent.get("track") or "",
+                                from_ytm_radio=True
+                            )
+                            if len(recommendations) >= 12:
+                                break
+                except Exception:
+                    pass
+
+        # ADIM 2B: YouTube Mix HTML (RD...) Yedek
+        if active_vid and len(active_vid) == 11 and len(recommendations) < 8:
             try:
                 mix_url = f"https://www.youtube.com/watch?v={active_vid}&list=RD{active_vid}&hl=tr&gl=TR"
-                mix_html = safe_http_get_text(mix_url, timeout=12)
-                if mix_html:
+                ok_h, mix_html = _run_with_timeout(lambda: safe_http_get_text(mix_url, timeout=8), timeout=min(9.0, RADIO_OP_TIMEOUT_SEC))
+                if ok_h and mix_html:
                     m = re.search(r'(?:var\s+ytInitialData|window\["ytInitialData"\]|ytInitialData)\s*=\s*(\{.+?\});\s*(?:</script>|if\s*\(|window\.)', mix_html, re.S)
                     if not m:
                         m = re.search(r'ytInitialData\s*=\s*(\{.+?\});</script>', mix_html, re.S)
@@ -8090,7 +8338,7 @@ class AppApi:
                             t_obj = pv.get("title", {})
                             title = t_obj.get("simpleText") or "".join(r.get("text", "") for r in t_obj.get("runs", []))
                             l_obj = pv.get("lengthText", {})
-                            dur_str = l_obj.get("simpleText") or "".join(r.get("text", "") for r in l_obj.get("runs", [])) or "--:--"
+                            dur_str = l_obj.get("simpleText") or "".join(r.get("text", "") for r in l_obj.get("runs", [])) or ""
                             ch_obj = pv.get("shortBylineText") or pv.get("longBylineText") or pv.get("ownerText") or {}
                             channel = ""
                             ch_id = ""
@@ -8105,31 +8353,31 @@ class AppApi:
                                     ch_url = f"https://www.youtube.com{canon}" if canon.startswith("/") else canon
                             _try_add_rec(
                                 vid, title, dur_str, channel, ch_id, ch_url,
-                                f"📻 Benzer Parçalar Radyosu"
+                                "📻 Benzer Parçalar Radyosu",
+                                from_ytm_radio=True
                             )
                             if len(recommendations) >= 12:
                                 break
             except Exception as e:
                 print("YouTube Mix radyo ayiklama uyarisi:", e)
 
-        # ADIM 3: Yeterli öneri çıkmadıysa Benzer Sanatçılar ve Tür Bazlı Akıllı Arama Yap
-        if len(recommendations) < 10:
+        # ADIM 3: Yeterli öneri çıkmadıysa sanatçı+parça odaklı gerçek müzik araması
+        if len(recommendations) < 8:
             queries_to_run = []
             if active_artist:
-                queries_to_run.append((f"{active_artist} benzeri sanatçılar ve şarkılar", f"✨ {active_artist} tarzında"))
-                queries_to_run.append((f"{active_artist} dinleyenlerin dinlediği şarkılar mix", f"🎧 Benzer Müzikler"))
-                queries_to_run.append((f"{active_artist} ve benzeri parçalar playlist", f"📻 {active_artist} benzeri hitler"))
-                queries_to_run.append((f"{active_artist} en popüler şarkıları", f"🎤 {active_artist} diğer şarkısı"))
+                queries_to_run.append((f"{active_artist} topic official audio", f"✨ {active_artist} tarzında"))
+                queries_to_run.append((f"{active_artist} {active_song} similar songs official audio".strip(), "🎧 Benzer Müzikler"))
+                queries_to_run.append((f"{active_artist} en popüler şarkıları official", f"🎤 {active_artist} diğer şarkısı"))
             else:
-                queries_to_run.append((f"{active_clean} tarzında benzer şarkılar playlist", f"✨ '{active_clean[:24]}' tarzında"))
-                queries_to_run.append((f"{active_clean} benzeri şarkılar mix", f"🎧 Benzer Parçalar"))
+                queries_to_run.append((f"{active_clean} official audio music", f"✨ '{active_clean[:24]}' tarzında"))
+                queries_to_run.append((f"{active_clean} topic music", "🎧 Benzer Parçalar"))
 
             for q_str, reason_lbl in queries_to_run:
                 if len(recommendations) >= 12:
                     break
-                sr_more = self._direct_youtube_search_fallback(q_str)
-                if not sr_more or not sr_more.get("entries"):
-                    sr_more = self.probe_url(q_str)
+                ok_sr, sr_more = _run_with_timeout(lambda q=q_str: self._direct_youtube_search_fallback(q), timeout=min(8.0, RADIO_OP_TIMEOUT_SEC))
+                if not ok_sr or not sr_more or not sr_more.get("entries"):
+                    continue
                 for item in (sr_more or {}).get("entries") or []:
                     _try_add_rec(
                         item.get("id"),
@@ -8138,10 +8386,14 @@ class AppApi:
                         item.get("channel"),
                         item.get("channel_id", ""),
                         item.get("channel_url", ""),
-                        reason_lbl
+                        reason_lbl,
+                        duration_sec=item.get("duration")
                     )
                     if len(recommendations) >= 12:
                         break
+
+        # Pozitif müzik puanına göre sırala (Music / - Topic / VEVO / Official Artist en üstte)
+        recommendations.sort(key=lambda r: int(r.get("score") or 0), reverse=True)
 
         if recommendations:
             _MUSIC_REC_CACHE[cache_key] = {"ts": now, "recommendations": recommendations}
@@ -8153,6 +8405,300 @@ class AppApi:
             "seed_chips": seed_chips[:10],
             "recommendations": recommendations
         }
+
+    # ==================== OTOMATİK MÜZİK (RADYO) ÖN-HAZIRLIK & FAILOVER MOTORU (v5.1) ====================
+    def _get_radio_recent_sets(self):
+        """Son 25 çalınan parçanın video_id ve normalize başlık kümelerini döner."""
+        recent_ids = set()
+        recent_titles = set()
+        with self._radio_lock:
+            for rid in self._radio_recent_ids:
+                if rid:
+                    recent_ids.add(str(rid))
+            for rt in self._radio_recent_titles:
+                if rt:
+                    recent_titles.add(str(rt))
+        for h in (self._listening_history or [])[:RADIO_RECENT_HISTORY_LIMIT]:
+            if isinstance(h, dict):
+                hv = str(h.get("video_id") or "").strip()
+                if hv:
+                    recent_ids.add(hv)
+                ht = _normalize_music_dedup_key(h.get("title") or "")
+                if ht:
+                    recent_titles.add(ht)
+        return recent_ids, recent_titles
+
+    def record_radio_played(self, track_data):
+        """Çalınan parçayı son 25 parça tekrar engelleme tamponuna ekler."""
+        if not isinstance(track_data, dict):
+            return False
+        vid = str(track_data.get("video_id") or track_data.get("id") or "").strip()
+        if not vid and str(track_data.get("path") or "").startswith("stream://"):
+            vid = str(track_data["path"]).replace("stream://", "").strip()
+        title = str(track_data.get("name") or track_data.get("title") or "").strip()
+        norm_t = _normalize_music_dedup_key(title)
+        with self._radio_lock:
+            if vid and vid not in self._radio_recent_ids:
+                self._radio_recent_ids.append(vid)
+            if norm_t and norm_t not in self._radio_recent_titles:
+                self._radio_recent_titles.append(norm_t)
+        return True
+
+    def resolve_next_radio_candidate(self, candidates=None, max_attempts=3, timeout=RADIO_OP_TIMEOUT_SEC):
+        """
+        Aday havuzundan en fazla `max_attempts` (varsayılan 3) ardışık aday deneyerek
+        çalışan ses akışını çözer. 403/timeout/boş akışta kilitlenmeden sonraki adaya geçer
+        ve kilit bayrağını her koşulda try/finally ile temizler.
+        """
+        self._radio_resolving = True
+        try:
+            pool = list(candidates) if candidates is not None else list(self._radio_pool)
+            tried = 0
+            last_err = ""
+            for idx, cand in enumerate(pool):
+                if tried >= int(max_attempts) or _SHUTTING_DOWN:
+                    break
+                tried += 1
+                cand_url = str(cand.get("url") or "").strip()
+                if not cand_url and cand.get("id"):
+                    cand_url = f"https://www.youtube.com/watch?v={cand['id']}"
+                if not cand_url:
+                    last_err = "empty_url"
+                    continue
+
+                def _do_resolve(u=cand_url, c=cand):
+                    return self.resolve_stream_media(
+                        u,
+                        mode="audio",
+                        title_hint=c.get("title") or "",
+                        channel_hint=c.get("channel") or "",
+                        thumb_hint=c.get("thumbnail") or ""
+                    )
+
+                ok_call, res_or_err = _run_with_timeout(_do_resolve, timeout=float(timeout))
+                if not ok_call:
+                    last_err = str(res_or_err)
+                    continue
+                if isinstance(res_or_err, dict) and res_or_err.get("success") and isinstance(res_or_err.get("item"), dict):
+                    item = dict(res_or_err["item"])
+                    if item.get("url"):
+                        remaining = pool[idx + 1:]
+                        return {
+                            "success": True,
+                            "candidate": cand,
+                            "item": item,
+                            "remaining_pool": remaining,
+                            "attempts": tried
+                        }
+                    last_err = "empty_stream_url"
+                else:
+                    last_err = str((res_or_err or {}).get("error") if isinstance(res_or_err, dict) else "resolve_failed")
+
+            return {"success": False, "error": last_err or "no_playable_radio_candidate", "attempts": tried}
+        finally:
+            self._radio_resolving = False
+
+    def prepare_next_radio_track(self, seed_query="", seed_video_id="", generation=0, force=False):
+        """
+        Arka planda (daemon=True) 5–8 katı filtrelenmiş müzik adayı hazırlar ve
+        ilk adayın ses akışını önceden çözer (Lookahead Pre-fetch).
+        """
+        if _SHUTTING_DOWN:
+            return {"started": False, "reason": "shutting_down"}
+
+        with self._radio_lock:
+            gen = int(generation or 0)
+            if gen > self._radio_generation:
+                self._radio_generation = gen
+                self._radio_prepared = None
+                self._radio_pool = []
+            else:
+                gen = self._radio_generation
+
+            now = time.time()
+            if (
+                not force
+                and self._radio_prepared
+                and self._radio_prepared.get("generation") == gen
+                and (now - float(self._radio_prepared.get("ts") or 0)) < RADIO_PREFETCH_TTL_SEC
+            ):
+                return {"started": False, "already_prepared": True, "prepared": self._radio_prepared["candidate"]}
+
+            if self._radio_preparing and not force:
+                return {"started": False, "in_progress": True, "generation": gen}
+            self._radio_preparing = True
+
+        def _bg_prepare():
+            try:
+                if _SHUTTING_DOWN:
+                    return
+                recent_ids, recent_titles = self._get_radio_recent_sets()
+                with self._radio_lock:
+                    if gen != self._radio_generation:
+                        return
+                    cur_pool = [
+                        c for c in self._radio_pool
+                        if _is_valid_radio_music_candidate(c, recent_ids=recent_ids, recent_titles=recent_titles)[0]
+                    ]
+
+                if len(cur_pool) < 5:
+                    ok_rec, rec_res = _run_with_timeout(
+                        lambda: self.get_music_recommendations(seed_query=seed_query, seed_video_id=seed_video_id, force_refresh=bool(force)),
+                        timeout=RADIO_OP_TIMEOUT_SEC
+                    )
+                    if ok_rec and isinstance(rec_res, dict) and rec_res.get("recommendations"):
+                        fresh_list = []
+                        seen_v = {c.get("id") for c in cur_pool if c.get("id")}
+                        for r_item in rec_res["recommendations"]:
+                            if r_item.get("id") in seen_v:
+                                continue
+                            if _is_valid_radio_music_candidate(r_item, recent_ids=recent_ids, recent_titles=recent_titles)[0]:
+                                seen_v.add(r_item.get("id"))
+                                fresh_list.append(r_item)
+                        cur_pool = (cur_pool + fresh_list)[:8]
+
+                if not cur_pool or _SHUTTING_DOWN:
+                    return
+
+                with self._radio_lock:
+                    if gen != self._radio_generation:
+                        return
+                    self._radio_pool = list(cur_pool)
+
+                res_next = self.resolve_next_radio_candidate(cur_pool, max_attempts=3, timeout=RADIO_OP_TIMEOUT_SEC)
+                if not res_next.get("success"):
+                    return
+
+                prepared_obj = {
+                    "candidate": res_next["candidate"],
+                    "item": res_next["item"],
+                    "ts": time.time(),
+                    "generation": gen,
+                }
+                with self._radio_lock:
+                    if gen != self._radio_generation:
+                        return
+                    self._radio_prepared = prepared_obj
+                    self._radio_pool = list(res_next.get("remaining_pool") or [])
+
+                try:
+                    target_w = _get_main_win()
+                    if target_w and not _SHUTTING_DOWN:
+                        payload_js = json.dumps({
+                            "generation": gen,
+                            "id": res_next["candidate"].get("id") or "",
+                            "title": res_next["item"].get("name") or res_next["candidate"].get("title") or "",
+                            "channel": res_next["item"].get("channel") or res_next["candidate"].get("channel") or "",
+                            "thumbnail": res_next["item"].get("thumb_url") or res_next["candidate"].get("thumbnail") or "",
+                            "duration": res_next["item"].get("duration") or res_next["candidate"].get("duration") or 0,
+                        }, ensure_ascii=False)
+                        target_w.evaluate_js(f"if (window.onRadioNextPrepared) window.onRadioNextPrepared({payload_js});")
+                except Exception:
+                    pass
+            finally:
+                with self._radio_lock:
+                    self._radio_preparing = False
+
+        threading.Thread(target=_bg_prepare, daemon=True).start()
+        return {"started": True, "generation": gen}
+
+    def get_prepared_radio_track(self, generation=0):
+        """Hazır bekleyen bir sonraki radyo parçasını döner (TTL geçerliyse)."""
+        with self._radio_lock:
+            prep = self._radio_prepared
+            if not prep:
+                return None
+            if generation and int(generation) != int(prep.get("generation") or 0):
+                return None
+            if (time.time() - float(prep.get("ts") or 0)) >= RADIO_PREFETCH_TTL_SEC:
+                return None
+            cand = prep.get("candidate") or {}
+            item = prep.get("item") or {}
+            return {
+                "generation": prep.get("generation") or 0,
+                "id": cand.get("id") or item.get("video_id") or "",
+                "title": item.get("name") or cand.get("title") or "",
+                "channel": item.get("channel") or cand.get("channel") or "",
+                "thumbnail": item.get("thumb_url") or cand.get("thumbnail") or "",
+                "duration": item.get("duration") or cand.get("duration") or 0,
+            }
+
+    def consume_next_radio_track(self, seed_query="", seed_video_id="", generation=0):
+        """
+        Şarkı bittiğinde sıfır beklemeyle ön-hazırlanmış parçayı tüketip döner.
+        TTL dolmuşsa tazeler, henüz hazır değilse 3 adaylı failover ile çözer ve bir sonraki şarkıyı arka planda hazırlar.
+        """
+        now = time.time()
+        prep_to_use = None
+        needs_refresh_cand = None
+        pool_snapshot = []
+        gen = int(generation or 0)
+
+        with self._radio_lock:
+            if gen > self._radio_generation:
+                self._radio_generation = gen
+            else:
+                gen = self._radio_generation
+            if self._radio_prepared:
+                age = now - float(self._radio_prepared.get("ts") or 0)
+                if age < RADIO_PREFETCH_TTL_SEC:
+                    prep_to_use = self._radio_prepared
+                else:
+                    needs_refresh_cand = self._radio_prepared.get("candidate")
+                self._radio_prepared = None
+            pool_snapshot = list(self._radio_pool)
+
+        if prep_to_use and isinstance(prep_to_use.get("item"), dict):
+            item = dict(prep_to_use["item"])
+            cand = prep_to_use.get("candidate") or {}
+            self.record_radio_played(item)
+            next_seed_q = item.get("name") or seed_query
+            next_seed_vid = item.get("video_id") or cand.get("id") or seed_video_id
+            self.prepare_next_radio_track(next_seed_q, next_seed_vid, generation=gen, force=False)
+            return {"success": True, "item": item, "preloaded": True}
+
+        if needs_refresh_cand:
+            pool_snapshot = [needs_refresh_cand] + pool_snapshot
+
+        if not pool_snapshot:
+            ok_rec, rec_res = _run_with_timeout(
+                lambda: self.get_music_recommendations(seed_query=seed_query, seed_video_id=seed_video_id, force_refresh=False),
+                timeout=RADIO_OP_TIMEOUT_SEC
+            )
+            if ok_rec and isinstance(rec_res, dict):
+                recent_ids, recent_titles = self._get_radio_recent_sets()
+                pool_snapshot = [
+                    r for r in (rec_res.get("recommendations") or [])
+                    if _is_valid_radio_music_candidate(r, recent_ids=recent_ids, recent_titles=recent_titles)[0]
+                ][:8]
+
+        if not pool_snapshot:
+            return {"success": False, "error": "Uygun müzik adayı bulunamadı."}
+
+        res_next = self.resolve_next_radio_candidate(pool_snapshot, max_attempts=3, timeout=RADIO_OP_TIMEOUT_SEC)
+        if not res_next.get("success"):
+            return {"success": False, "error": res_next.get("error") or "Sonraki müzik çözümlenemedi."}
+
+        item = dict(res_next["item"])
+        with self._radio_lock:
+            self._radio_pool = list(res_next.get("remaining_pool") or [])
+        self.record_radio_played(item)
+        self.prepare_next_radio_track(item.get("name") or seed_query, item.get("video_id") or seed_video_id, generation=gen, force=False)
+        return {"success": True, "item": item, "preloaded": False}
+
+    def skip_prepared_radio_track(self, seed_query="", seed_video_id="", generation=0):
+        """Hazır sıradaki parçayı atlar (son 25'e işler) ve hemen havuzdaki sonraki parçayı hazırlar."""
+        with self._radio_lock:
+            gen = int(generation or self._radio_generation)
+            if self._radio_prepared:
+                skipped_cand = self._radio_prepared.get("candidate") or {}
+                if skipped_cand.get("id"):
+                    self._radio_recent_ids.append(skipped_cand["id"])
+                nt = _normalize_music_dedup_key(skipped_cand.get("title") or "")
+                if nt:
+                    self._radio_recent_titles.append(nt)
+                self._radio_prepared = None
+        return self.prepare_next_radio_track(seed_query=seed_query, seed_video_id=seed_video_id, generation=gen, force=True)
 
     # ==================== YOUTUBE ANA SAYFA AKISI VE HESAP YONETIMI ====================
     def record_watch_history(self, video_data):
@@ -9643,7 +10189,7 @@ class AppApi:
                         pass
                 threading.Thread(target=_drain_stderr, daemon=True).start()
 
-                task["speed"] = "DiziSol HLS İndiriliyor..."
+                task["speed"] = "HLS Akışı İndiriliyor..."
                 last_activity = time.time()
                 prev_size = 0
                 prev_size_t = last_activity
@@ -10191,7 +10737,7 @@ class AppApi:
                     return
                 if not task.get("status") or task.get("status") != "Tamamlandı":
                     task["status"] = "Hata"
-                    if not task.get("speed") or task.get("speed") == "DiziSol HLS İndiriliyor...":
+                    if not task.get("speed") or task.get("speed") == "HLS Akışı İndiriliyor...":
                         task["speed"] = "Yayın bağlantısının süresi dolmuş veya kaynak silinmiş (404/403)"
                 return
 
@@ -10604,6 +11150,7 @@ class AppApi:
                                         cand_sub = os.path.join(folder, sf)
                                         sub_url = f"http://127.0.0.1:{SERVER_PORT}/subtitle?path=" + urllib.parse.quote(cand_sub)
                                         break
+                        dur_sec = _get_cached_audio_duration(full_p, mtime) if is_audio_ext else 0.0
                         files.append({
                             "name": f,
                             "path": full_p,
@@ -10611,6 +11158,8 @@ class AppApi:
                             "sub_url": sub_url,
                             "size": sz_str,
                             "raw_size": sz,
+                            "duration": round(dur_sec, 2),
+                            "duration_string": _format_duration_mmss(dur_sec),
                             "date": date_str,
                             "mtime": mtime,
                             "type": "audio" if is_music_item else "video",
@@ -11072,16 +11621,54 @@ class AppApi:
     def get_favorites(self):
         return self._favorites
 
+    def _playlist_item_key(self, entry):
+        """Çalma listesi öğesi için benzersiz tekilleştirme anahtarı üretir (yerel yol veya __stream__: meta)."""
+        if isinstance(entry, dict):
+            vid = str(entry.get("video_id") or entry.get("id") or "").strip()
+            u = str(entry.get("url") or entry.get("source_url") or entry.get("path") or "").strip()
+            return f"stream:{vid}" if vid else u.lower()
+        s = str(entry or "").strip()
+        if s.startswith("__stream__:"):
+            try:
+                obj = json.loads(s[len("__stream__:"):])
+                vid = str(obj.get("video_id") or obj.get("id") or "").strip()
+                if vid:
+                    return f"stream:{vid}"
+                u = str(obj.get("url") or obj.get("source_url") or "").strip()
+                if u:
+                    return f"stream_url:{u.lower()}"
+            except Exception:
+                pass
+        return os.path.normcase(os.path.normpath(s)) if (":\\" in s or s.startswith("/")) else s
+
     def get_playlists(self):
         return self._playlists
 
     def create_playlist(self, name):
         name = (name or "").strip()
-        if name and name not in self._playlists:
+        if name and name not in ("__all__", "__fav__", "__recs__", "__ytmusic__") and name not in self._playlists:
             self._playlists[name] = []
             self._save_playlists()
             return True
         return False
+
+    def rename_playlist(self, old_name, new_name):
+        old_n = (old_name or "").strip()
+        new_n = (new_name or "").strip()
+        if not old_n or not new_n or old_n not in self._playlists:
+            return {"success": False, "error": "invalid_name"}
+        if new_n in ("__all__", "__fav__", "__recs__", "__ytmusic__"):
+            return {"success": False, "error": "reserved_name"}
+        if old_n == new_n:
+            return {"success": True, "old_name": old_n, "new_name": new_n, "playlists": self._playlists}
+        if new_n in self._playlists:
+            return {"success": False, "error": "already_exists"}
+        rebuilt = {}
+        for k, v in self._playlists.items():
+            rebuilt[new_n if k == old_n else k] = v
+        self._playlists = rebuilt
+        self._save_playlists()
+        return {"success": True, "old_name": old_n, "new_name": new_n, "playlists": self._playlists}
 
     def delete_playlist(self, name):
         if name in self._playlists:
@@ -11091,18 +11678,92 @@ class AppApi:
         return False
 
     def add_to_playlist(self, name, track_path):
-        if name in self._playlists and track_path not in self._playlists[name]:
-            self._playlists[name].append(track_path)
+        if name not in self._playlists or not track_path:
+            return False
+        t_key = self._playlist_item_key(track_path)
+        existing_keys = {self._playlist_item_key(x) for x in self._playlists[name]}
+        if t_key in existing_keys:
+            return False
+        self._playlists[name].append(track_path)
+        self._save_playlists()
+        return True
+
+    def remove_from_playlist(self, name, track_path):
+        if name not in self._playlists or not track_path:
+            return False
+        t_key = self._playlist_item_key(track_path)
+        before_len = len(self._playlists[name])
+        self._playlists[name] = [x for x in self._playlists[name] if self._playlist_item_key(x) != t_key]
+        if len(self._playlists[name]) != before_len:
             self._save_playlists()
             return True
         return False
 
-    def remove_from_playlist(self, name, track_path):
-        if name in self._playlists and track_path in self._playlists[name]:
-            self._playlists[name].remove(track_path)
+    def toggle_track_in_playlist(self, name, track_path):
+        if name not in self._playlists or not track_path:
+            return {"success": False, "in_playlist": False}
+        t_key = self._playlist_item_key(track_path)
+        existing_keys = {self._playlist_item_key(x) for x in self._playlists[name]}
+        if t_key in existing_keys:
+            self._playlists[name] = [x for x in self._playlists[name] if self._playlist_item_key(x) != t_key]
+            in_pl = False
+        else:
+            self._playlists[name].append(track_path)
+            in_pl = True
+        self._save_playlists()
+        return {"success": True, "in_playlist": in_pl, "playlists": self._playlists}
+
+    def reorder_playlist_tracks(self, name, ordered_paths):
+        if name not in self._playlists or not isinstance(ordered_paths, list):
+            return {"success": False}
+        cur_items = list(self._playlists[name])
+        by_key = {}
+        for it in cur_items:
+            by_key.setdefault(self._playlist_item_key(it), it)
+        new_order = []
+        seen = set()
+        for p in ordered_paths:
+            k = self._playlist_item_key(p)
+            if k in seen:
+                continue
+            seen.add(k)
+            new_order.append(by_key.get(k, p))
+        for it in cur_items:
+            k = self._playlist_item_key(it)
+            if k not in seen:
+                seen.add(k)
+                new_order.append(it)
+        self._playlists[name] = new_order
+        self._save_playlists()
+        return {"success": True, "tracks": new_order, "playlists": self._playlists}
+
+    def batch_add_to_playlist(self, name, track_paths):
+        if name not in self._playlists or not isinstance(track_paths, list):
+            return {"success": False, "added": 0}
+        existing_keys = {self._playlist_item_key(x) for x in self._playlists[name]}
+        added = 0
+        for p in track_paths:
+            if not p:
+                continue
+            k = self._playlist_item_key(p)
+            if k not in existing_keys:
+                existing_keys.add(k)
+                self._playlists[name].append(p)
+                added += 1
+        if added > 0:
             self._save_playlists()
-            return True
-        return False
+        return {"success": True, "added": added, "playlists": self._playlists}
+
+    def batch_remove_from_playlist(self, name, track_paths):
+        if name not in self._playlists or not isinstance(track_paths, list):
+            return {"success": False, "removed": 0}
+        rm_keys = {self._playlist_item_key(p) for p in track_paths if p}
+        before_len = len(self._playlists[name])
+        self._playlists[name] = [x for x in self._playlists[name] if self._playlist_item_key(x) not in rm_keys]
+        removed = before_len - len(self._playlists[name])
+        if removed > 0:
+            self._save_playlists()
+        return {"success": True, "removed": removed, "playlists": self._playlists}
 
     def save_screenshot(self, base64_data):
         try:
@@ -12030,7 +12691,7 @@ class AppApi:
         return get_native_clipboard_text()
 
     def open_dizisol_window(self, url="https://dizisol.com/"):
-        return {"success": False, "error": "DiziSol portalı kaldırıldı. DiziSol linklerini İndirici arama çubuğuna yapıştırabilirsiniz."}
+        return {"success": False, "error": "Harici pencere kaldırıldı. Medya bağlantılarını İndirici arama çubuğuna yapıştırabilirsiniz."}
 
     def get_component_task_status(self, comp_name):
         if not hasattr(self, '_comp_tasks'):

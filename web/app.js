@@ -164,18 +164,18 @@ function applyAutoTagRules(isPlaylist, formatVal, title = '') {
   const seriesInput = document.getElementById('input-series');
   const plTagSelect = document.getElementById('modal-pl-tag');
   const plSeriesInput = document.getElementById('modal-pl-series');
-  const dizOpts = document.getElementById('dizisol-preview-options');
-  const isDizisolPreviewActive = Boolean(
+  const streamOpts = document.getElementById('stream-preview-options');
+  const isMultiAudioPreviewActive = Boolean(
     !isPlaylist && (
-      (dizOpts && dizOpts.style.display !== 'none') ||
-      (state.probedData && (state.probedData.platform === 'DiziSol' || state.probedData.extractor === 'DiziSol'))
+      (streamOpts && streamOpts.style.display !== 'none') ||
+      (state.probedData && (state.probedData.has_audio_options || state.probedData.available_audio || state.probedData.is_series_portal))
     )
   );
 
   let chosenTag = 'İzlemelik';
   if (isAudio) {
     chosenTag = 'Müzik';
-  } else if (isPlaylist || isDizisolPreviewActive) {
+  } else if (isPlaylist || isMultiAudioPreviewActive) {
     chosenTag = 'Dizi_Seri';
   } else {
     chosenTag = 'İzlemelik';
@@ -187,7 +187,7 @@ function applyAutoTagRules(isPlaylist, formatVal, title = '') {
   if (isPlaylist && chosenTag === 'Dizi_Seri' && title) {
     const cleanT = title.replace(/[\/:*?"<>|]/g, '').trim();
     if (plSeriesInput) plSeriesInput.value = cleanT;
-  } else if (!isPlaylist && !isDizisolPreviewActive) {
+  } else if (!isPlaylist && !isMultiAudioPreviewActive) {
     if (seriesInput) seriesInput.value = '';
   }
 }
@@ -863,9 +863,7 @@ function handleProbe(customLimit = null) {
   state.currentSearchLimit = targetLimit;
 
   const lowerQ = q.toLowerCase();
-  if (lowerQ.includes('dizisol')) {
-    showToast('🎬 DiziSol analiz ediliyor, lütfen bekleyin...');
-  } else if (/^https?:\/\//i.test(q) && !lowerQ.includes('youtube.com') && !lowerQ.includes('youtu.be')) {
+  if (/^https?:\/\//i.test(q) && !lowerQ.includes('youtube.com') && !lowerQ.includes('youtu.be')) {
     showToast('🌐 Bağlantı analiz ediliyor, lütfen bekleyin...');
   } else {
     showToast(`🔍 YouTube taranıyor (${targetLimit} sonuç kapasitesi), lütfen bekleyin...`);
@@ -874,21 +872,19 @@ function handleProbe(customLimit = null) {
   const btnMoreSearch = document.getElementById('btn-load-more-search-results');
   if (btnMoreSearch) btnMoreSearch.disabled = true;
 
-  // Önceki önizlemeleri ve eski DiziSol alanlarını temizle (ilk aramaysa)
+  // Önceki önizlemeleri ve eski akış seçeneklerini temizle (ilk aramaysa)
   if (!customLimit) {
     state.probedData = null;
     document.getElementById('video-preview-box').style.display = 'none';
     document.getElementById('search-results-box').style.display = 'none';
-    const prevDizOpts = document.getElementById('dizisol-preview-options');
-    if (prevDizOpts) prevDizOpts.style.display = 'none';
-    if (!lowerQ.includes('dizisol')) {
-      const seriesInputEl = document.getElementById('input-series');
-      if (seriesInputEl) seriesInputEl.value = '';
-      const tagSelectEl = document.getElementById('select-tag');
-      const fmtSelectEl = document.getElementById('select-format');
-      if (tagSelectEl && tagSelectEl.value === 'Dizi_Seri' && fmtSelectEl) {
-        applyAutoTagRules(false, fmtSelectEl.value);
-      }
+    const prevStreamOpts = document.getElementById('stream-preview-options');
+    if (prevStreamOpts) prevStreamOpts.style.display = 'none';
+    const seriesInputEl = document.getElementById('input-series');
+    if (seriesInputEl) seriesInputEl.value = '';
+    const tagSelectEl = document.getElementById('select-tag');
+    const fmtSelectEl = document.getElementById('select-format');
+    if (tagSelectEl && tagSelectEl.value === 'Dizi_Seri' && fmtSelectEl) {
+      applyAutoTagRules(false, fmtSelectEl.value);
     }
   }
 
@@ -1075,25 +1071,24 @@ function renderSinglePreview(v) {
     }
   }
 
-  // DiziSol Özel Dil & Altyazı Seçici Paneli
-  const dizOptions = document.getElementById('dizisol-preview-options');
-  const isDizisol = (v && (v.platform === 'DiziSol' || v.extractor === 'DiziSol' || (v.url && v.url.includes('dizisol.com')) || !!v.available_audio));
-  if (dizOptions) {
-    if (isDizisol) {
-      dizOptions.style.display = 'block';
-      const prefSelect = document.getElementById('select-dizisol-audio-pref');
-      const defaultPref = prefSelect ? prefSelect.value : 'sub';
+  // Çoklu Dil & Altyazı Seçici Paneli
+  const streamOptions = document.getElementById('stream-preview-options');
+  const hasMultiAudio = Boolean(v && (v.has_audio_options || v.is_series_portal || v.available_audio));
+  if (streamOptions) {
+    if (hasMultiAudio) {
+      streamOptions.style.display = 'block';
+      const defaultPref = 'sub';
 
       const subOpt = (v.available_audio && v.available_audio.sub) ? v.available_audio.sub : null;
       const dubOpt = (v.available_audio && v.available_audio.dub) ? v.available_audio.dub : null;
       const subAvail = subOpt ? !!subOpt.available : true;
       const dubAvail = dubOpt ? !!dubOpt.available : false;
 
-      const rSub = document.getElementById('radio-dizisol-sub');
-      const rDub = document.getElementById('radio-dizisol-dub');
-      const lblSub = document.getElementById('lbl-dizisol-audio-sub');
-      const lblDub = document.getElementById('lbl-dizisol-audio-dub');
-      const subWrap = document.getElementById('dizisol-sub-mode-wrap');
+      const rSub = document.getElementById('radio-stream-sub');
+      const rDub = document.getElementById('radio-stream-dub');
+      const lblSub = document.getElementById('lbl-stream-audio-sub');
+      const lblDub = document.getElementById('lbl-stream-audio-dub');
+      const subWrap = document.getElementById('stream-sub-mode-wrap');
 
       if (rSub && lblSub) {
         rSub.disabled = !subAvail;
@@ -1130,7 +1125,7 @@ function renderSinglePreview(v) {
         seriesInputEl.value = v.series_name;
       }
 
-      const prevQualEl = document.getElementById('select-dizisol-preview-quality');
+      const prevQualEl = document.getElementById('select-stream-preview-quality');
       const fmtSelEl = document.getElementById('select-format');
       if (prevQualEl) {
         const avQuals = Array.isArray(v.available_qualities)
@@ -1181,10 +1176,10 @@ function renderSinglePreview(v) {
             }
           }
         };
-        if (fmtSelEl && !fmtSelEl._dizisolQualitySynced) {
-          fmtSelEl._dizisolQualitySynced = true;
+        if (fmtSelEl && !fmtSelEl._streamQualitySynced) {
+          fmtSelEl._streamQualitySynced = true;
           fmtSelEl.addEventListener('change', () => {
-            const pSel = document.getElementById('select-dizisol-preview-quality');
+            const pSel = document.getElementById('select-stream-preview-quality');
             if (pSel && fmtSelEl.value && fmtSelEl.value.startsWith('MP4_')) {
               if (Array.from(pSel.options).some(o => o.value === fmtSelEl.value)) {
                 pSel.value = fmtSelEl.value;
@@ -1194,7 +1189,7 @@ function renderSinglePreview(v) {
         }
       }
     } else {
-      dizOptions.style.display = 'none';
+      streamOptions.style.display = 'none';
     }
   }
 
@@ -1208,8 +1203,8 @@ function renderSinglePreview(v) {
       let targetSub = '';
       let audioPref = 'sub';
       let selectedStreamQuality = state.preferredStreamQuality || '1080p';
-      if (isDizisol) {
-        const isDub = Boolean(document.getElementById('radio-dizisol-dub') && document.getElementById('radio-dizisol-dub').checked);
+      if (hasMultiAudio) {
+        const isDub = Boolean(document.getElementById('radio-stream-dub') && document.getElementById('radio-stream-dub').checked);
         audioPref = isDub ? 'dub' : 'sub';
         if (isDub && v.available_audio && v.available_audio.dub && v.available_audio.dub.stream_url) {
           targetStream = v.available_audio.dub.stream_url;
@@ -1222,7 +1217,7 @@ function renderSinglePreview(v) {
         if (!isDub && !targetSub && v.subtitles && v.subtitles.tr) {
           targetSub = v.subtitles.tr;
         }
-        const prevQ = document.getElementById('select-dizisol-preview-quality');
+        const prevQ = document.getElementById('select-stream-preview-quality');
         const mainFmt = document.getElementById('select-format');
         const fmtVal = (prevQ && prevQ.value) || (mainFmt && mainFmt.value) || 'MP4_BEST';
         if (fmtVal === 'MP4_BEST') {
@@ -1233,7 +1228,7 @@ function renderSinglePreview(v) {
       }
       window.streamMediaDirect(targetStream, 'video', {
         title: v.title,
-        channel: v.channel || (isDizisol ? 'DiziSol' : ''),
+        channel: v.channel || '',
         thumbnail: v.thumbnail || '',
         audio_pref: audioPref,
         sub_url: targetSub,
@@ -1307,6 +1302,7 @@ function renderSearchResults(entries, title) {
       <div class="sr-actions sr-actions-quad">
         <button class="btn btn-sm btn-primary btn-sr-watch" title="${escapeAttr(_t('dl.watch_tooltip'))}">▶ ${escapeHtml(_t('dl.watch_btn'))}</button>
         <button class="btn btn-sm btn-secondary btn-sr-listen" title="${escapeAttr(_t('dl.listen_tooltip'))}">🎧</button>
+        <button class="btn-pl-quick-add btn-sr-add-pl" title="${escapeAttr(_t('pl.add_to_playlist'))}">+</button>
         <button class="btn btn-sm btn-success btn-sr-dl" title="${escapeAttr(_t('dl.download_now_btn'))}">${escapeHtml(_t('dl.download_now_btn'))}</button>
         <button class="btn btn-sm btn-outline btn-sr-queue" title="${escapeAttr(_t('dl.add_queue_btn'))}">➕</button>
       </div>
@@ -1343,6 +1339,16 @@ function renderSearchResults(entries, title) {
     btnListen.onclick = playAudioDirect;
     bindStreamPrefetchOnHover(btnListen, entry.url, 'audio');
 
+    const btnSrAddPl = card.querySelector('.btn-sr-add-pl');
+    if (btnSrAddPl) {
+      btnSrAddPl.onclick = (e) => {
+        e.stopPropagation();
+        if (typeof window.openPlaylistQuickPopover === 'function') {
+          window.openPlaylistQuickPopover(btnSrAddPl, window.buildStreamPlaylistEntry(entry), entry.title || 'Medya');
+        }
+      };
+    }
+
     card.querySelector('.btn-sr-dl').onclick = () => submitSingleItem(entry.url, true);
     card.querySelector('.btn-sr-queue').onclick = () => submitSingleItem(entry.url, false);
 
@@ -1366,7 +1372,7 @@ function submitSingleItem(url, startNow, itemMeta = null) {
   const seriesInput = document.getElementById('input-series');
   let series = seriesInput ? seriesInput.value.trim() : '';
 
-  const isDizisol = (url && url.includes('dizisol.com')) || (itemMeta && (itemMeta.platform === 'DiziSol' || !!itemMeta.available_audio));
+  const hasMultiAudio = Boolean(itemMeta && (itemMeta.has_audio_options || itemMeta.is_series_portal || itemMeta.available_audio));
   let streamUrl = url;
   let subUrl = '';
   let audioPref = 'sub';
@@ -1374,11 +1380,11 @@ function submitSingleItem(url, startNow, itemMeta = null) {
   let customTitle = (itemMeta && itemMeta.title) ? itemMeta.title : '';
   let pageUrl = (itemMeta && itemMeta.url) ? itemMeta.url : url;
 
-  if (isDizisol) {
+  if (hasMultiAudio) {
     tag = 'Dizi_Seri';
-    const isDub = document.getElementById('radio-dizisol-dub') && document.getElementById('radio-dizisol-dub').checked;
+    const isDub = document.getElementById('radio-stream-dub') && document.getElementById('radio-stream-dub').checked;
     audioPref = isDub ? 'dub' : 'sub';
-    const checkedSubMode = document.querySelector('input[name="dizisol-sub-mode"]:checked');
+    const checkedSubMode = document.querySelector('input[name="stream-sub-mode"]:checked');
     if (checkedSubMode) subMode = checkedSubMode.value;
 
     if (itemMeta) {
@@ -1441,20 +1447,18 @@ function openPlaylistModal(data) {
   const curFmt = document.getElementById('select-format').value;
   applyAutoTagRules(true, curFmt, data.title);
 
-  const dizisolAudioGroup = document.getElementById('modal-pl-dizisol-audio-group');
-  if (dizisolAudioGroup) {
-    if (data.platform === 'DiziSol') {
-      dizisolAudioGroup.style.display = 'block';
-      const prefSelect = document.getElementById('select-dizisol-audio-pref');
-      const defaultPref = prefSelect ? prefSelect.value : 'sub';
-      const modalAudioSelect = document.getElementById('modal-pl-dizisol-audio');
-      if (modalAudioSelect) modalAudioSelect.value = defaultPref;
+  const modalAudioGroup = document.getElementById('modal-pl-audio-group');
+  if (modalAudioGroup) {
+    if (data.has_audio_options || data.is_series_portal) {
+      modalAudioGroup.style.display = 'block';
+      const modalAudioSelect = document.getElementById('modal-pl-audio');
+      if (modalAudioSelect) modalAudioSelect.value = 'sub';
       const modalTag = document.getElementById('modal-pl-tag');
       if (modalTag) modalTag.value = 'Dizi_Seri';
       const modalSeries = document.getElementById('modal-pl-series');
       if (modalSeries && data.series_name) modalSeries.value = data.series_name;
     } else {
-      dizisolAudioGroup.style.display = 'none';
+      modalAudioGroup.style.display = 'none';
     }
   }
 
@@ -1578,12 +1582,12 @@ function submitPlaylistBatch(startNow) {
     series = state.probedData.title ? state.probedData.title.replace(/[\/:*?"<>|]/g, '').trim() : 'Dizi_Seri';
   }
 
-  const dizisolAudioEl = document.getElementById('modal-pl-dizisol-audio');
-  const dizisolAudioPref = dizisolAudioEl ? dizisolAudioEl.value : 'sub';
+  const modalAudioEl = document.getElementById('modal-pl-audio');
+  const batchAudioPref = modalAudioEl ? modalAudioEl.value : 'sub';
 
   document.getElementById('modal-playlist').style.display = 'none';
 
-  window.pywebview.api.download_playlist_selection(selectedEntries, fmt, tag, series, startNow, dizisolAudioPref).then(res => {
+  window.pywebview.api.download_playlist_selection(selectedEntries, fmt, tag, series, startNow, batchAudioPref).then(res => {
     const qTxt = document.getElementById('queue-status-text');
     if (startNow && qTxt) qTxt.textContent = 'Kuyruğu Duraklat';
     if (startNow) {
@@ -2516,6 +2520,7 @@ function renderYouTubeMusicFeed(entries) {
       </div>
       <div class="ytmusic-track-actions">
         <button class="btn btn-xs btn-primary btn-ytm-play" title="${escapeAttr(_t('dl.listen_tooltip'))}">${escapeHtml(_t('dl.listen_btn'))}</button>
+        <button class="btn-pl-quick-add btn-ytm-add-pl" title="${escapeAttr(_t('pl.add_to_playlist'))}">+</button>
         <button class="btn btn-xs btn-outline btn-ytm-clip" title="${escapeAttr(_t('dl.watch_tooltip'))}">🎬</button>
         <button class="btn btn-xs btn-success btn-ytm-dl" title="${escapeAttr(_t('music.download_btn'))}">📥</button>
       </div>
@@ -2555,6 +2560,15 @@ function renderYouTubeMusicFeed(entries) {
 
     card.onclick = playAudio;
     card.querySelector('.btn-ytm-play').onclick = (e) => { e.stopPropagation(); playAudio(); };
+    const btnYtmAddPl = card.querySelector('.btn-ytm-add-pl');
+    if (btnYtmAddPl) {
+      btnYtmAddPl.onclick = (e) => {
+        e.stopPropagation();
+        if (typeof window.openPlaylistQuickPopover === 'function') {
+          window.openPlaylistQuickPopover(btnYtmAddPl, window.buildStreamPlaylistEntry(track), track.title || 'Müzik');
+        }
+      };
+    }
     card.querySelector('.btn-ytm-clip').onclick = playVideo;
     card.querySelector('.btn-ytm-dl').onclick = downloadSong;
 
@@ -2562,20 +2576,199 @@ function renderYouTubeMusicFeed(entries) {
   });
 }
 
+// ==================== v5.1.0 ÇALMA LİSTESİ & MÜZİK HUB YÖNETİMİ ====================
+state.selectedMusicPaths = new Set();
+state.lastSelectedMusicIdx = -1;
+state.upNextQueue = [];
+
+function _formatTotalDurationShort(totalSeconds) {
+  const s = Math.max(0, Math.round(Number(totalSeconds) || 0));
+  if (s <= 0) return '';
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  return `${m}:${String(sec).padStart(2, '0')}`;
+}
+
+function _playlistEntryKey(raw) {
+  if (!raw) return '';
+  const s = String(raw).trim();
+  if (s.startsWith('__stream__:')) {
+    try {
+      const obj = JSON.parse(s.slice('__stream__:'.length));
+      if (obj && obj.video_id) return `stream:${obj.video_id}`;
+      if (obj && obj.url) return `stream_url:${String(obj.url).toLowerCase()}`;
+    } catch (e) {}
+  }
+  return s.replace(/\\/g, '/').toLowerCase();
+}
+
+window.buildStreamPlaylistEntry = function(meta) {
+  if (!meta) return '';
+  if (typeof meta === 'string') return meta;
+  if (meta.path && !String(meta.path).startsWith('stream://')) return meta.path;
+  const u = meta.source_url || meta.remote_url || meta.url || '';
+  let vid = meta.video_id || meta.id || '';
+  if (!vid && u) {
+    const m = String(u).match(/(?:v=|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+    if (m) vid = m[1];
+  }
+  return '__stream__:' + JSON.stringify({
+    url: u,
+    title: meta.title || meta.name || 'Müzik',
+    channel: meta.channel || meta.artist || meta.series || 'YouTube Music',
+    thumbnail: meta.thumbnail || meta.thumb_url || '',
+    duration: Number(meta.duration || 0) || 0,
+    duration_string: meta.duration_string || '',
+    video_id: vid
+  });
+};
+
+function _parsePlaylistTrackItem(rawEntry, allMusic) {
+  if (!rawEntry) return null;
+  const s = String(rawEntry).trim();
+  if (s.startsWith('__stream__:')) {
+    try {
+      const o = JSON.parse(s.slice('__stream__:'.length));
+      return {
+        name: o.title || 'Canlı Müzik',
+        path: s,
+        raw_playlist_entry: s,
+        source_url: o.url || '',
+        url: o.url || '',
+        series: o.channel || 'YouTube Music',
+        channel: o.channel || 'YouTube Music',
+        thumb_url: o.thumbnail || '',
+        duration: Number(o.duration || 0) || 0,
+        duration_string: o.duration_string || _formatTotalDurationShort(o.duration || 0),
+        size: o.duration_string || _formatTotalDurationShort(o.duration || 0) || '🌐 Canlı',
+        video_id: o.video_id || '',
+        type: 'audio',
+        is_stream: true,
+        is_fav: false,
+        category: 'Müzik'
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+  const found = (allMusic || []).find(f => f.path === s);
+  if (found) {
+    return Object.assign({}, found, { raw_playlist_entry: s });
+  }
+  return null;
+}
+
+function _computePlaylistMetaSummary(plId) {
+  const tracks = getTracksForPlaylist(plId, '');
+  const cnt = tracks.length;
+  let totalSec = 0;
+  tracks.forEach(t => {
+    const d = Number(t.duration || 0);
+    if (d > 0) totalSec += d;
+  });
+  const unit = _t('pl.tracks_unit');
+  const durStr = _formatTotalDurationShort(totalSec);
+  return durStr ? `${cnt} ${unit} • ${durStr}` : `${cnt} ${unit}`;
+}
+
+function startInlinePlaylistRename(plName, itemEl) {
+  if (!itemEl || !plName) return;
+  const titleSpan = itemEl.querySelector('.pl-item-title');
+  if (!titleSpan) return;
+  const inp = document.createElement('input');
+  inp.type = 'text';
+  inp.className = 'pl-inline-rename-input';
+  inp.value = plName;
+  titleSpan.replaceWith(inp);
+  inp.focus();
+  inp.select();
+
+  let done = false;
+  const finish = (commit) => {
+    if (done) return;
+    done = true;
+    const nextName = inp.value.trim();
+    if (commit && nextName && nextName !== plName && window.pywebview && window.pywebview.api && window.pywebview.api.rename_playlist) {
+      window.pywebview.api.rename_playlist(plName, nextName).then(res => {
+        if (res && res.success) {
+          state.playlists = res.playlists || state.playlists;
+          if (state.currentMusicPlaylistId === plName) state.currentMusicPlaylistId = nextName;
+          if (state.activePlayingPlaylistId === plName) state.activePlayingPlaylistId = nextName;
+          renderMusicPlaylistsSidebar();
+          renderMusicTracks();
+          showToast(`✏️ '${nextName}'`);
+        } else {
+          renderMusicPlaylistsSidebar();
+          showToast('⚠️ Liste adı değiştirilemedi (aynı isimde başka liste olabilir).');
+        }
+      });
+    } else {
+      renderMusicPlaylistsSidebar();
+    }
+  };
+  inp.addEventListener('click', (e) => e.stopPropagation());
+  inp.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  });
+  inp.addEventListener('blur', () => finish(true));
+}
+
 function renderMusicPlaylistsSidebar() {
   const container = document.getElementById('music-playlists-list');
+  if (!container) return;
   const isRecsTab = state.musicActiveSubTab === 'recs';
   const isYtTab = state.musicActiveSubTab === 'ytmusic';
+  const allMeta = _computePlaylistMetaSummary('__all__');
+  const favMeta = _computePlaylistMetaSummary('__fav__');
+
   container.innerHTML = `
-    <div class="pl-sidebar-item ${!isRecsTab && !isYtTab && state.currentMusicPlaylistId === '__all__' ? 'active' : ''}" data-pl="__all__">${escapeHtml(_t('music.all_music'))}</div>
-    <div class="pl-sidebar-item ${!isRecsTab && !isYtTab && state.currentMusicPlaylistId === '__fav__' ? 'active' : ''}" data-pl="__fav__">${escapeHtml(_t('music.favorites'))}</div>
+    <div class="pl-sidebar-item ${!isRecsTab && !isYtTab && state.currentMusicPlaylistId === '__all__' ? 'active' : ''}" data-pl="__all__">
+      <div class="pl-sidebar-meta-col">
+        <span class="pl-item-title">${escapeHtml(_t('music.all_music'))}</span>
+        <span class="pl-sidebar-meta-sub">${escapeHtml(allMeta)}</span>
+      </div>
+    </div>
+    <div class="pl-sidebar-item ${!isRecsTab && !isYtTab && state.currentMusicPlaylistId === '__fav__' ? 'active' : ''}" data-pl="__fav__">
+      <div class="pl-sidebar-meta-col">
+        <span class="pl-item-title">${escapeHtml(_t('music.favorites'))}</span>
+        <span class="pl-sidebar-meta-sub">${escapeHtml(favMeta)}</span>
+      </div>
+    </div>
   `;
 
-  Object.keys(state.playlists).forEach(plName => {
+  Object.keys(state.playlists || {}).forEach(plName => {
     const item = document.createElement('div');
+    const plMeta = _computePlaylistMetaSummary(plName);
     item.className = `pl-sidebar-item ${!isRecsTab && !isYtTab && state.currentMusicPlaylistId === plName ? 'active' : ''}`;
-    item.innerHTML = `<span class="pl-item-title" data-i18n-skip="1">📋 ${escapeHtml(plName)}</span><button class="pl-del-btn" title="${escapeAttr(_t('lib.delete'))}" onclick="event.stopPropagation(); deleteCustomPlaylist('${escapeJs(plName)}')">✕</button>`;
     item.dataset.pl = plName;
+    item.innerHTML = `
+      <div class="pl-sidebar-meta-col">
+        <span class="pl-item-title" data-i18n-skip="1">📋 ${escapeHtml(plName)}</span>
+        <span class="pl-sidebar-meta-sub">${escapeHtml(plMeta)}</span>
+      </div>
+      <div class="pl-sidebar-actions">
+        <button class="pl-rename-btn" title="${escapeAttr(_t('pl.rename'))}">✏️</button>
+        <button class="pl-del-btn" title="${escapeAttr(_t('lib.delete'))}">✕</button>
+      </div>
+    `;
+    const btnRename = item.querySelector('.pl-rename-btn');
+    if (btnRename) {
+      btnRename.onclick = (e) => {
+        e.stopPropagation();
+        startInlinePlaylistRename(plName, item);
+      };
+    }
+    const btnDel = item.querySelector('.pl-del-btn');
+    if (btnDel) {
+      btnDel.onclick = (e) => {
+        e.stopPropagation();
+        deleteCustomPlaylist(plName);
+      };
+    }
     container.appendChild(item);
   });
 
@@ -2584,6 +2777,9 @@ function renderMusicPlaylistsSidebar() {
       container.querySelectorAll('.pl-sidebar-item').forEach(e => e.classList.remove('active'));
       el.classList.add('active');
       state.currentMusicPlaylistId = el.dataset.pl;
+      state.selectedMusicPaths.clear();
+      state.lastSelectedMusicIdx = -1;
+      updateMusicBatchBar();
       if (state.currentMusicPlaylistId === '__recs__') {
         window.switchMusicSubTab('recs');
       } else if (state.currentMusicPlaylistId === '__ytmusic__') {
@@ -2613,6 +2809,8 @@ document.getElementById('btn-create-pl').onclick = () => {
     window.pywebview.api.create_playlist(name).then(ok => {
       if (ok) {
         inp.value = '';
+        if (!state.playlists) state.playlists = {};
+        state.playlists[name] = [];
         loadMusicHub();
         showToast(`📋 '${name}' çalma listesi oluşturuldu.`);
       }
@@ -2629,14 +2827,14 @@ function getTracksForPlaylist(plId, searchQuery = '') {
   if (plId === '__fav__') {
     tracks = allMusic.filter(f => f.is_fav);
   } else if (plId && plId !== '__all__' && plId !== '__recs__' && state.playlists && Array.isArray(state.playlists[plId])) {
-    const plPaths = state.playlists[plId];
-    tracks = plPaths.map(p => allMusic.find(f => f.path === p)).filter(Boolean);
+    const plEntries = state.playlists[plId];
+    tracks = plEntries.map(entry => _parsePlaylistTrackItem(entry, allMusic)).filter(Boolean);
   } else {
     tracks = allMusic;
   }
   const q = (searchQuery || '').trim().toLowerCase();
   if (q) {
-    tracks = tracks.filter(t => t.name.toLowerCase().includes(q) || (t.series && t.series.toLowerCase().includes(q)));
+    tracks = tracks.filter(t => (t.name || '').toLowerCase().includes(q) || (t.series && t.series.toLowerCase().includes(q)));
   }
   return tracks;
 }
@@ -2648,10 +2846,47 @@ function getPlaylistDisplayName(plId) {
   return _t('music.all_music');
 }
 
+function _playResolvedTrackItem(tr, plId, fallbackTracks, idx) {
+  if (!tr) return;
+  if (tr.is_stream && tr.source_url && !String(tr.url || '').includes('/yt_stream')) {
+    window.streamMediaDirect(tr.source_url, 'audio', {
+      title: tr.name,
+      channel: tr.channel || tr.series || '',
+      thumbnail: tr.thumb_url || ''
+    });
+    return;
+  }
+  state.activePlayingPlaylistId = plId || state.currentMusicPlaylistId || '__all__';
+  const fullPlTracks = getTracksForPlaylist(state.activePlayingPlaylistId, '');
+  state.musicPlaylist = fullPlTracks.length > 0 ? fullPlTracks : (fallbackTracks || [tr]).slice();
+  const realIdx = state.musicPlaylist.findIndex(t => t.path === tr.path);
+  state.musicIndex = realIdx !== -1 ? realIdx : (typeof idx === 'number' ? idx : 0);
+  playMediaItem(tr);
+}
+
+function updateMusicBatchBar() {
+  const bar = document.getElementById('music-batch-bar');
+  const cntEl = document.getElementById('music-batch-count');
+  const btnRem = document.getElementById('btn-batch-remove-pl');
+  if (!bar) return;
+  const count = state.selectedMusicPaths ? state.selectedMusicPaths.size : 0;
+  if (count <= 0) {
+    bar.style.display = 'none';
+    return;
+  }
+  bar.style.display = 'flex';
+  if (cntEl) cntEl.textContent = _t('pl.batch_selected', { count });
+  const isCustomPl = state.currentMusicPlaylistId && !['__all__', '__fav__', '__recs__', '__ytmusic__'].includes(state.currentMusicPlaylistId);
+  if (btnRem) btnRem.style.display = isCustomPl ? 'inline-flex' : 'none';
+}
+
 function renderMusicTracks() {
   const container = document.getElementById('music-tracks-list');
   const titleEl = document.getElementById('current-playlist-header-title');
+  if (!container || !titleEl) return;
   container.innerHTML = '';
+
+  const isCustomPl = Boolean(state.currentMusicPlaylistId && !['__all__', '__fav__', '__recs__', '__ytmusic__'].includes(state.currentMusicPlaylistId));
 
   if (state.currentMusicPlaylistId === '__fav__') {
     titleEl.textContent = _t('music.favorites');
@@ -2677,10 +2912,17 @@ function renderMusicTracks() {
         <span class="track-duration">⏱️ ${escapeHtml(rec.duration_string || '')}</span>
         <div class="track-actions">
           <button class="btn-sm btn-icon" data-tooltip="İndirmeden Hemen Dinle" onclick="event.stopPropagation(); window.streamMediaDirect('${escapeJs(rec.url)}', 'audio', { title: '${escapeJs(rec.title)}', channel: '${escapeJs(rec.channel || '')}', thumbnail: '${escapeJs(rec.thumbnail || '')}' })">🎧</button>
-          <button class="btn-sm btn-icon" data-tooltip="Video Klibini İndirmeden İzle" onclick="event.stopPropagation(); window.streamMediaDirect('${escapeJs(rec.url)}', 'video', { title: '${escapeJs(rec.title)}', channel: '${escapeJs(rec.channel || '')}', thumbnail: '${escapeJs(rec.thumbnail || '')}' })">🎬</button>
+          <button class="btn-pl-quick-add btn-rec-row-add-pl" title="${escapeAttr(_t('pl.add_to_playlist'))}">+</button>
           <button class="btn-sm btn-icon" data-tooltip="MP3 Olarak Kütüphaneye İndir" onclick="event.stopPropagation(); window.downloadRecommendedTrack('${escapeJs(rec.url)}', '${escapeJs(rec.title)}')">📥</button>
         </div>
       `;
+      const btnAdd = row.querySelector('.btn-rec-row-add-pl');
+      if (btnAdd) {
+        btnAdd.onclick = (e) => {
+          e.stopPropagation();
+          window.openPlaylistQuickPopover(btnAdd, window.buildStreamPlaylistEntry(rec), rec.title);
+        };
+      }
       row.onclick = () => {
         window.streamMediaDirect(rec.url, 'audio', {
           title: rec.title,
@@ -2699,8 +2941,8 @@ function renderMusicTracks() {
 
   const tracks = getTracksForPlaylist(state.currentMusicPlaylistId, state.musicSearchQuery || '');
   state.displayedMusicTracks = tracks;
+  updateMusicBatchBar();
 
-  // Eğer henüz aktif çalan bir liste yoksa veya aktif çalan liste şu an görüntülenen listeyse kuyruğu senkronla
   if (!state.activePlayingPlaylistId || state.activePlayingPlaylistId === state.currentMusicPlaylistId) {
     state.musicPlaylist = getTracksForPlaylist(state.currentMusicPlaylistId, '');
     if (state.currentTrack) {
@@ -2714,36 +2956,401 @@ function renderMusicTracks() {
     return;
   }
 
+  let draggedIdx = -1;
+
   tracks.forEach((tr, idx) => {
     const row = document.createElement('div');
-    row.className = `track-row ${state.currentTrack && state.currentTrack.path === tr.path ? 'playing' : ''}`;
+    const entryVal = tr.raw_playlist_entry || tr.path;
+    const isSelected = state.selectedMusicPaths && state.selectedMusicPaths.has(entryVal);
+    row.className = `track-row ${state.currentTrack && state.currentTrack.path === tr.path ? 'playing' : ''} ${isSelected ? 'selected' : ''}`;
+    row.dataset.trackIndex = String(idx);
+    row.dataset.trackPath = entryVal;
+    if (isCustomPl) {
+      row.draggable = true;
+    }
+
+    const durOrSize = tr.duration_string || tr.size || '';
     row.innerHTML = `
+      <input type="checkbox" class="track-select-cb" ${isSelected ? 'checked' : ''} aria-label="Select track">
+      ${isCustomPl ? `<span class="track-drag-handle" title="${escapeAttr(_t('pl.drag_reorder_tip'))}">⠿</span>` : ''}
       <span class="track-num">${idx + 1}</span>
       <div class="track-title-col" data-i18n-skip="1">${escapeHtml(tr.name)}</div>
-      <span class="track-duration">${tr.size}</span>
+      <span class="track-duration">${escapeHtml(durOrSize)}</span>
       <div class="track-actions">
         <button class="btn-sm btn-icon" data-fav-path="${escapeAttr(tr.path)}" data-tooltip="${escapeAttr(tr.is_fav ? _t('lib.fav_remove') : _t('lib.fav_add'))}" onclick="event.stopPropagation(); toggleFav('${escapeJs(tr.path)}', this)">${tr.is_fav ? '❤️' : '🤍'}</button>
-        ${state.currentMusicPlaylistId !== '__all__' && state.currentMusicPlaylistId !== '__fav__' ?
-          `<button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('queue.remove'))}" onclick="event.stopPropagation(); removeTrackFromPl('${escapeJs(state.currentMusicPlaylistId)}', '${escapeJs(tr.path)}')">➖</button>` :
-          `<button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('dl.add_queue_btn'))}" onclick="event.stopPropagation(); promptAddTrackToPl('${escapeJs(tr.path)}')">➕</button>`
-        }
+        <button class="btn-pl-quick-add" data-tooltip="${escapeAttr(_t('pl.add_to_playlist'))}" title="${escapeAttr(_t('pl.add_to_playlist'))}">+</button>
+        ${isCustomPl ? `<button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('queue.remove'))}" onclick="event.stopPropagation(); removeTrackFromPl('${escapeJs(state.currentMusicPlaylistId)}', '${escapeJs(entryVal)}')">➖</button>` : ''}
         ${tr.is_video_container ? `<button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('dl.watch_btn'))}" onclick="event.stopPropagation(); playMusicAsVideoClip('${escapeJs(tr.path)}')">🎬</button>` : ''}
-        <button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('lib.change_cat'))}" onclick="event.stopPropagation(); promptChangeCategory('${escapeJs(tr.path)}', 'Müzik')">🏷️</button>
-        <button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('queue.show_folder'))}" onclick="event.stopPropagation(); openFileLocation('${escapeJs(tr.path)}')">📁</button>
-        <button class="btn-sm btn-icon" style="color:var(--danger);" data-tooltip="${escapeAttr(_t('lib.delete_file'))}" onclick="event.stopPropagation(); deleteMediaFile('${escapeJs(tr.path)}')">🗑️</button>
+        ${!tr.is_stream ? `<button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('lib.change_cat'))}" onclick="event.stopPropagation(); promptChangeCategory('${escapeJs(tr.path)}', 'Müzik')">🏷️</button>` : ''}
+        ${!tr.is_stream ? `<button class="btn-sm btn-icon" data-tooltip="${escapeAttr(_t('queue.show_folder'))}" onclick="event.stopPropagation(); openFileLocation('${escapeJs(tr.path)}')">📁</button>` : ''}
+        ${!tr.is_stream ? `<button class="btn-sm btn-icon" style="color:var(--danger);" data-tooltip="${escapeAttr(_t('lib.delete_file'))}" onclick="event.stopPropagation(); deleteMediaFile('${escapeJs(tr.path)}')">🗑️</button>` : ''}
       </div>
     `;
-    row.onclick = () => {
-      state.activePlayingPlaylistId = state.currentMusicPlaylistId || '__all__';
-      const fullPlTracks = getTracksForPlaylist(state.activePlayingPlaylistId, '');
-      state.musicPlaylist = fullPlTracks.length > 0 ? fullPlTracks : tracks.slice();
-      const realIdx = state.musicPlaylist.findIndex(t => t.path === tr.path);
-      state.musicIndex = realIdx !== -1 ? realIdx : idx;
-      playMediaItem(tr);
+
+    // Çoklu seçim checkbox
+    const cb = row.querySelector('.track-select-cb');
+    if (cb) {
+      cb.onclick = (e) => {
+        e.stopPropagation();
+        if (cb.checked) state.selectedMusicPaths.add(entryVal);
+        else state.selectedMusicPaths.delete(entryVal);
+        state.lastSelectedMusicIdx = idx;
+        row.classList.toggle('selected', cb.checked);
+        updateMusicBatchBar();
+      };
+    }
+
+    // Tek tık '+' Listeye Ekle Popover
+    const btnQuickAdd = row.querySelector('.btn-pl-quick-add');
+    if (btnQuickAdd) {
+      btnQuickAdd.onclick = (e) => {
+        e.stopPropagation();
+        window.openPlaylistQuickPopover(btnQuickAdd, entryVal, tr.name);
+      };
+    }
+
+    // Sağ tık menüsü
+    row.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      window.openTrackContextMenu(e.clientX, e.clientY, tr, entryVal, idx, tracks);
+    });
+
+    // Sürükle-bırak sıralama (özel çalma listelerinde)
+    if (isCustomPl) {
+      row.addEventListener('dragstart', (e) => {
+        draggedIdx = idx;
+        row.classList.add('dragging');
+        try {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(idx));
+        } catch (err) {}
+      });
+      row.addEventListener('dragend', () => {
+        draggedIdx = -1;
+        row.classList.remove('dragging');
+        container.querySelectorAll('.track-row').forEach(r => r.classList.remove('drag-over-top', 'drag-over-bottom'));
+      });
+      row.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if (draggedIdx < 0 || draggedIdx === idx) return;
+        const rect = row.getBoundingClientRect();
+        const isTop = (e.clientY - rect.top) < rect.height / 2;
+        row.classList.toggle('drag-over-top', isTop);
+        row.classList.toggle('drag-over-bottom', !isTop);
+      });
+      row.addEventListener('dragleave', () => {
+        row.classList.remove('drag-over-top', 'drag-over-bottom');
+      });
+      row.addEventListener('drop', (e) => {
+        e.preventDefault();
+        row.classList.remove('drag-over-top', 'drag-over-bottom');
+        let fromIdx = draggedIdx;
+        if (fromIdx < 0) {
+          try { fromIdx = parseInt(e.dataTransfer.getData('text/plain'), 10); } catch (err) {}
+        }
+        if (isNaN(fromIdx) || fromIdx < 0 || fromIdx === idx || fromIdx >= tracks.length) return;
+        const rect = row.getBoundingClientRect();
+        const isTop = (e.clientY - rect.top) < rect.height / 2;
+        let toIdx = isTop ? idx : idx + 1;
+        const ordered = tracks.map(t => t.raw_playlist_entry || t.path);
+        const [moved] = ordered.splice(fromIdx, 1);
+        if (fromIdx < toIdx) toIdx--;
+        ordered.splice(Math.max(0, Math.min(ordered.length, toIdx)), 0, moved);
+        const plName = state.currentMusicPlaylistId;
+        state.playlists[plName] = ordered;
+        renderMusicTracks();
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.reorder_playlist_tracks) {
+          window.pywebview.api.reorder_playlist_tracks(plName, ordered);
+        }
+      });
+    }
+
+    // Satır tıklama: Ctrl/Shift çoklu seçim veya doğrudan oynatma
+    row.onclick = (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        if (state.selectedMusicPaths.has(entryVal)) state.selectedMusicPaths.delete(entryVal);
+        else state.selectedMusicPaths.add(entryVal);
+        state.lastSelectedMusicIdx = idx;
+        renderMusicTracks();
+        return;
+      }
+      if (e.shiftKey && state.lastSelectedMusicIdx >= 0) {
+        const lo = Math.min(state.lastSelectedMusicIdx, idx);
+        const hi = Math.max(state.lastSelectedMusicIdx, idx);
+        for (let i = lo; i <= hi; i++) {
+          const ev = tracks[i].raw_playlist_entry || tracks[i].path;
+          state.selectedMusicPaths.add(ev);
+        }
+        renderMusicTracks();
+        return;
+      }
+      _playResolvedTrackItem(tr, state.currentMusicPlaylistId || '__all__', tracks, idx);
     };
     container.appendChild(row);
   });
 }
+
+// ==================== TEK TIK '+' POPOVER, SAĞ TIK MENÜSÜ & TOPLU SEÇİM ====================
+let _plPopoverTargetEntries = [];
+
+window.closePlaylistQuickPopover = function() {
+  const pop = document.getElementById('playlist-quick-popover');
+  if (pop) pop.style.display = 'none';
+  _plPopoverTargetEntries = [];
+};
+
+function _renderPlaylistPopoverBody() {
+  const listEl = document.getElementById('pl-pop-list');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+  const plNames = Object.keys(state.playlists || {});
+  if (plNames.length === 0) {
+    listEl.innerHTML = `<div class="pl-pop-empty">${escapeHtml(_t('pl.empty_pop'))}</div>`;
+    return;
+  }
+  const isBatch = _plPopoverTargetEntries.length > 1;
+  const singleKey = _plPopoverTargetEntries.length === 1 ? _playlistEntryKey(_plPopoverTargetEntries[0]) : '';
+
+  plNames.forEach(plName => {
+    const plItems = Array.isArray(state.playlists[plName]) ? state.playlists[plName] : [];
+    const plKeys = new Set(plItems.map(_playlistEntryKey));
+    const isChecked = isBatch
+      ? _plPopoverTargetEntries.every(en => plKeys.has(_playlistEntryKey(en)))
+      : (singleKey && plKeys.has(singleKey));
+
+    const label = document.createElement('label');
+    label.className = 'pl-pop-row';
+    label.innerHTML = `
+      <input type="checkbox" ${isChecked ? 'checked' : ''}>
+      <span class="pl-pop-row-name" data-i18n-skip="1">📋 ${escapeHtml(plName)}</span>
+      <span class="pl-pop-row-cnt">${plItems.length}</span>
+    `;
+    const chk = label.querySelector('input');
+    chk.onchange = () => {
+      if (!window.pywebview || !window.pywebview.api) return;
+      if (isBatch) {
+        const apiCall = chk.checked
+          ? window.pywebview.api.batch_add_to_playlist(plName, _plPopoverTargetEntries)
+          : window.pywebview.api.batch_remove_from_playlist(plName, _plPopoverTargetEntries);
+        apiCall.then(res => {
+          if (res && res.playlists) state.playlists = res.playlists;
+          _renderPlaylistPopoverBody();
+          renderMusicPlaylistsSidebar();
+          if (state.currentTab === 'tab-muzik') renderMusicTracks();
+          showToast(chk.checked ? `➕ '${plName}' (${res.added || 0})` : `➖ '${plName}' (${res.removed || 0})`);
+        });
+      } else {
+        const targetEntry = _plPopoverTargetEntries[0];
+        window.pywebview.api.toggle_track_in_playlist(plName, targetEntry).then(res => {
+          if (res && res.playlists) state.playlists = res.playlists;
+          _renderPlaylistPopoverBody();
+          renderMusicPlaylistsSidebar();
+          if (state.currentTab === 'tab-muzik') renderMusicTracks();
+          showToast(res && res.in_playlist ? `➕ '${plName}' listesine eklendi.` : `➖ '${plName}' listesinden çıkarıldı.`);
+        });
+      }
+    };
+    listEl.appendChild(label);
+  });
+}
+
+window.openPlaylistQuickPopover = function(anchorEl, entryOrEntries, displayTitle = '') {
+  const pop = document.getElementById('playlist-quick-popover');
+  const titleEl = document.getElementById('pl-pop-track-title');
+  const inpNew = document.getElementById('input-popover-new-pl');
+  if (!pop) return;
+  window.closeTrackContextMenu();
+
+  _plPopoverTargetEntries = Array.isArray(entryOrEntries)
+    ? entryOrEntries.filter(Boolean)
+    : (entryOrEntries ? [entryOrEntries] : []);
+  if (_plPopoverTargetEntries.length === 0) {
+    showToast('ℹ️ Önce bir parça seçin.');
+    return;
+  }
+
+  if (titleEl) {
+    titleEl.textContent = displayTitle || _t('pl.add_to_playlist');
+  }
+  if (inpNew) inpNew.value = '';
+  _renderPlaylistPopoverBody();
+
+  pop.style.display = 'block';
+  const rect = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : { left: 240, top: 240, bottom: 266, right: 266 };
+  const popW = pop.offsetWidth || 268;
+  const popH = pop.offsetHeight || 240;
+  let left = rect.right - popW;
+  if (left < 12) left = Math.min(window.innerWidth - popW - 12, rect.left);
+  left = Math.max(12, Math.min(window.innerWidth - popW - 12, left));
+  let top = rect.bottom + 6;
+  if (top + popH > window.innerHeight - 12) {
+    top = Math.max(12, rect.top - popH - 6);
+  }
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+};
+
+let _ctxTrackPayload = null;
+window.closeTrackContextMenu = function() {
+  const menu = document.getElementById('track-context-menu');
+  if (menu) menu.style.display = 'none';
+  _ctxTrackPayload = null;
+};
+
+window.openTrackContextMenu = function(x, y, tr, entryVal, idx, tracksList) {
+  const menu = document.getElementById('track-context-menu');
+  if (!menu) return;
+  window.closePlaylistQuickPopover();
+  _ctxTrackPayload = { tr, entryVal, idx, tracksList };
+  const btnRem = document.getElementById('tcm-remove-playlist');
+  const isCustomPl = Boolean(state.currentMusicPlaylistId && !['__all__', '__fav__', '__recs__', '__ytmusic__'].includes(state.currentMusicPlaylistId));
+  if (btnRem) btnRem.style.display = isCustomPl ? 'flex' : 'none';
+
+  menu.style.display = 'flex';
+  const mW = menu.offsetWidth || 210;
+  const mH = menu.offsetHeight || 190;
+  const left = Math.max(8, Math.min(window.innerWidth - mW - 8, x));
+  const top = Math.max(8, Math.min(window.innerHeight - mH - 8, y));
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+};
+
+(function initPlaylistPopoverAndContextMenu() {
+  const btnClosePop = document.getElementById('btn-close-pl-popover');
+  if (btnClosePop) btnClosePop.onclick = () => window.closePlaylistQuickPopover();
+
+  const inpPopNew = document.getElementById('input-popover-new-pl');
+  const btnPopCreate = document.getElementById('btn-popover-create-pl');
+  const createAndAddFromPopover = () => {
+    if (!inpPopNew || !window.pywebview || !window.pywebview.api) return;
+    const newName = inpPopNew.value.trim();
+    if (!newName) return;
+    window.pywebview.api.create_playlist(newName).then(ok => {
+      if (!ok) {
+        showToast('⚠️ Bu isimde bir liste zaten var.');
+        return;
+      }
+      inpPopNew.value = '';
+      if (!state.playlists) state.playlists = {};
+      state.playlists[newName] = [];
+      const entries = _plPopoverTargetEntries.slice();
+      if (entries.length > 0) {
+        window.pywebview.api.batch_add_to_playlist(newName, entries).then(res => {
+          if (res && res.playlists) state.playlists = res.playlists;
+          _renderPlaylistPopoverBody();
+          renderMusicPlaylistsSidebar();
+          if (state.currentTab === 'tab-muzik') renderMusicTracks();
+          showToast(`📋 '${newName}' oluşturuldu ve eklendi!`);
+        });
+      } else {
+        _renderPlaylistPopoverBody();
+        renderMusicPlaylistsSidebar();
+      }
+    });
+  };
+  if (btnPopCreate) btnPopCreate.onclick = createAndAddFromPopover;
+  if (inpPopNew) {
+    inpPopNew.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); createAndAddFromPopover(); }
+      else if (e.key === 'Escape') { e.preventDefault(); window.closePlaylistQuickPopover(); }
+    });
+  }
+
+  // Alt oynatıcı çubuğu '+' butonu
+  const btnNpAddPl = document.getElementById('btn-np-add-playlist');
+  if (btnNpAddPl) {
+    btnNpAddPl.onclick = (e) => {
+      e.stopPropagation();
+      if (!state.currentTrack) {
+        showToast('ℹ️ Önce bir parça oynatın.');
+        return;
+      }
+      const entry = window.buildStreamPlaylistEntry(state.currentTrack);
+      window.openPlaylistQuickPopover(btnNpAddPl, entry, state.currentTrack.name || _t('pl.add_to_playlist'));
+    };
+  }
+
+  // Toplu seçim çubuğu butonları
+  const btnBatchAdd = document.getElementById('btn-batch-add-pl');
+  if (btnBatchAdd) {
+    btnBatchAdd.onclick = (e) => {
+      e.stopPropagation();
+      const sel = Array.from(state.selectedMusicPaths || []);
+      if (sel.length === 0) return;
+      window.openPlaylistQuickPopover(btnBatchAdd, sel, _t('pl.batch_selected', { count: sel.length }));
+    };
+  }
+  const btnBatchRem = document.getElementById('btn-batch-remove-pl');
+  if (btnBatchRem) {
+    btnBatchRem.onclick = () => {
+      const plName = state.currentMusicPlaylistId;
+      const sel = Array.from(state.selectedMusicPaths || []);
+      if (!plName || sel.length === 0 || !window.pywebview || !window.pywebview.api) return;
+      window.pywebview.api.batch_remove_from_playlist(plName, sel).then(res => {
+        if (res && res.playlists) state.playlists = res.playlists;
+        state.selectedMusicPaths.clear();
+        state.lastSelectedMusicIdx = -1;
+        renderMusicPlaylistsSidebar();
+        renderMusicTracks();
+        showToast(`➖ ${res.removed || sel.length} parça '${plName}' listesinden çıkarıldı.`);
+      });
+    };
+  }
+  const btnBatchClear = document.getElementById('btn-batch-clear');
+  if (btnBatchClear) {
+    btnBatchClear.onclick = () => {
+      state.selectedMusicPaths.clear();
+      state.lastSelectedMusicIdx = -1;
+      renderMusicTracks();
+    };
+  }
+
+  // Sağ tık menüsü aksiyonları
+  const menu = document.getElementById('track-context-menu');
+  if (menu) {
+    menu.querySelectorAll('.tcm-item').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const act = btn.dataset.action;
+        const payload = _ctxTrackPayload;
+        window.closeTrackContextMenu();
+        if (!payload || !payload.tr) return;
+        if (act === 'play-now') {
+          _playResolvedTrackItem(payload.tr, state.currentMusicPlaylistId || '__all__', payload.tracksList, payload.idx);
+        } else if (act === 'play-next') {
+          state.upNextQueue.unshift(payload.tr);
+          showToast(`⏭ Sıradaki: ${payload.tr.name}`);
+        } else if (act === 'add-queue') {
+          state.upNextQueue.push(payload.tr);
+          showToast(`➕ Kuyruğa eklendi: ${payload.tr.name}`);
+        } else if (act === 'add-playlist') {
+          const fakeAnchor = { getBoundingClientRect: () => ({ left: e.clientX, top: e.clientY, right: e.clientX, bottom: e.clientY }) };
+          window.openPlaylistQuickPopover(fakeAnchor, payload.entryVal, payload.tr.name);
+        } else if (act === 'remove-playlist') {
+          removeTrackFromPl(state.currentMusicPlaylistId, payload.entryVal);
+        }
+      };
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    const pop = document.getElementById('playlist-quick-popover');
+    if (pop && pop.style.display !== 'none' && !pop.contains(e.target) && !e.target.closest('.btn-pl-quick-add, .np-pl-add-btn, #btn-batch-add-pl')) {
+      window.closePlaylistQuickPopover();
+    }
+    const cm = document.getElementById('track-context-menu');
+    if (cm && cm.style.display !== 'none' && !cm.contains(e.target)) {
+      window.closeTrackContextMenu();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      window.closePlaylistQuickPopover();
+      window.closeTrackContextMenu();
+    }
+  });
+})();
 
 document.getElementById('btn-play-all-music').onclick = () => {
   if (state.currentMusicPlaylistId === '__recs__' && state.musicRecommendations && state.musicRecommendations.length > 0) {
@@ -4162,7 +4769,15 @@ document.getElementById('btn-prev').onclick = () => {
 };
 
 function playNextTrack() {
-  if (state.currentTrack && state.currentTrack.is_stream && state.musicRecommendations && state.musicRecommendations.length > 0) {
+  if (Array.isArray(state.upNextQueue) && state.upNextQueue.length > 0) {
+    const queuedNext = state.upNextQueue.shift();
+    if (queuedNext) {
+      _playResolvedTrackItem(queuedNext, state.activePlayingPlaylistId || '__all__', state.musicPlaylist, state.musicIndex);
+      showToast(`⏭ ${queuedNext.name}`);
+      return;
+    }
+  }
+  if (state.currentTrack && state.currentTrack.is_stream && state.autoplayRecommendations) {
     if (typeof playNextRecommendedSong === 'function' && playNextRecommendedSong()) {
       return;
     }
@@ -4366,6 +4981,13 @@ function setupMediaEvents(el) {
     if (seekSlider) seekSlider.value = pct;
     if (timeCurrent) timeCurrent.textContent = formatSeconds(el.currentTime);
     if (timeDuration) timeDuration.textContent = formatSeconds(el.duration);
+    if (el === audioEl && state.autoplayRecommendations && state.currentTrack && !state._radioPreparedTrack && !state._radioLookaheadTriggered) {
+      const remSec = el.duration - el.currentTime;
+      if (remSec > 2 && remSec <= 42 && typeof triggerRadioLookahead === 'function') {
+        state._radioLookaheadTriggered = true;
+        triggerRadioLookahead(state.currentTrack, false);
+      }
+    }
     if (el === videoEl) {
       const cinSeek = document.getElementById('cinema-seek-slider');
       const cinTime = document.getElementById('cinema-time-display');
@@ -4757,7 +5379,7 @@ if (btnDlCurStream) {
   btnDlCurStream.onclick = () => {
     if (state.currentTrack) {
       const dlTarget = state.currentTrack.page_url || state.currentTrack.source_url || state.currentTrack.url;
-      const dlTag = (state.currentTrack.series === 'DiziSol' || (dlTarget && dlTarget.includes('dizisol'))) ? 'Dizi_Seri' : 'İzlemelik';
+      const dlTag = (state.currentTrack.is_series_portal || state.currentTrack.category === 'Dizi_Seri') ? 'Dizi_Seri' : 'İzlemelik';
       if (dlTarget) {
         window.pywebview.api.download_single(dlTarget, 'MP4_BEST', dlTag, '', true).then(() => {
           showToast(`⚡ '${state.currentTrack.name}' indirme kuyruğunda başlatıldı!`);
@@ -6546,7 +7168,7 @@ window.handleMiniAction = function(action, arg) {
   if (action === 'portal_open_cinema') {
     const info = arg || {};
     const streamUrl = (typeof arg === 'string') ? arg : (info.stream_url || info.page_url || '');
-    const title = (info && info.title) || 'DiziSol Sinema Akışı';
+    const title = (info && info.title) || 'Canlı Sinema Akışı';
     if (streamUrl && typeof window.streamMediaDirect === 'function') {
       window.streamMediaDirect(streamUrl, 'video', { title });
     }
@@ -6554,14 +7176,14 @@ window.handleMiniAction = function(action, arg) {
   } else if (action === 'portal_download') {
     const info = arg || {};
     const streamUrl = (typeof arg === 'string') ? arg : (info.stream_url || info.page_url || '');
-    const title = (info && info.title && info.title !== 'Dizisol Medya' && info.title !== 'DiziSol Akışı' && info.title !== 'DiziSol Video') ? info.title : '';
+    const title = (info && info.title && info.title !== 'Medya' && info.title !== 'Canlı Sinema Akışı') ? info.title : '';
     const pageUrl = (info && info.page_url) || '';
     const subUrl = (info && info.subtitle_url) || '';
     const audioPref = (info && info.audio_pref) || '';
     const cookies = (info && (info.cookie || info.cookies)) || '';
     if (streamUrl && window.pywebview && window.pywebview.api && window.pywebview.api.download_single) {
       window.pywebview.api.download_single(streamUrl, 'MP4_BEST', 'Dizi_Seri', title, true, subUrl, audioPref, cookies, title, pageUrl).then(() => {
-        showToast('📥 ' + (title || 'DiziSol videosu') + ' indirme kuyruğuna eklendi!');
+        showToast('📥 ' + (title || 'Video') + ' indirme kuyruğuna eklendi!');
         switchTab('tab-kuyruk');
         if (typeof renderTasks === 'function') renderTasks();
       });
@@ -7865,22 +8487,100 @@ function renderChannelVideosGrid(videos) {
   });
 }
 
-// ==================== v4.0 AKILLI MÜZİK ÖNERİ MOTORU (SMART MUSIC DISCOVERY) ====================
+// ==================== v5.1.0 OTOMATİK MÜZİK (RADYO) ÖN-HAZIRLIK & SIFIR BEKLEME MOTORU ====================
 let _musicRecRefreshTimer = null;
+let _radioLookaheadTimer = null;
+window._radioGeneration = 0;
+state._radioLoadingNext = false;
+state._radioPreparedTrack = null;
+state._radioLookaheadTriggered = false;
+
+function _buildRadioSeedFromTrack(trackItem) {
+  if (!trackItem) return { seedQ: '', vid: '' };
+  const rawName = String(trackItem.name || '').replace(/\.[a-z0-9]{2,4}$/i, '').trim();
+  const artist = (trackItem.series && !['Müzik', 'İzlemelik', 'Dizi_Seri', 'Etiketsiz', 'Canlı Akış', 'Web Medya'].includes(trackItem.series))
+    ? trackItem.series
+    : '';
+  const seedQ = artist && !rawName.toLowerCase().includes(artist.toLowerCase())
+    ? `${artist} - ${rawName}`
+    : rawName;
+  const vid = String(trackItem.video_id || '').trim();
+  return { seedQ, vid };
+}
+
+function updateUpNextRadioPill(info) {
+  const pill = document.getElementById('np-up-next-pill');
+  const txt = document.getElementById('np-up-next-text');
+  if (!pill || !txt) return;
+  if (!state.autoplayRecommendations || !info || !info.title) {
+    pill.style.display = 'none';
+    return;
+  }
+  state._radioPreparedTrack = info;
+  const prefix = _t('radio.up_next');
+  txt.textContent = `${prefix} ${info.title}`;
+  txt.title = `${prefix} ${info.title}`;
+  pill.style.display = 'inline-flex';
+}
+
+window.onRadioNextPrepared = function(info) {
+  if (!info) return;
+  if (info.generation && Number(info.generation) !== Number(window._radioGeneration)) return;
+  updateUpNextRadioPill(info);
+};
+
+function triggerRadioLookahead(trackItem, force = false) {
+  if (!state.autoplayRecommendations || !trackItem) return;
+  if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.prepare_next_radio_track) return;
+  const { seedQ, vid } = _buildRadioSeedFromTrack(trackItem);
+  const gen = window._radioGeneration;
+  window.pywebview.api.prepare_next_radio_track(seedQ, vid, gen, Boolean(force)).then(res => {
+    if (gen !== window._radioGeneration) return;
+    if (res && res.prepared && res.prepared.title) {
+      updateUpNextRadioPill(res.prepared);
+    } else if (window.pywebview && window.pywebview.api && window.pywebview.api.get_prepared_radio_track) {
+      setTimeout(() => {
+        if (gen !== window._radioGeneration || state._radioPreparedTrack) return;
+        window.pywebview.api.get_prepared_radio_track(gen).then(p => {
+          if (gen === window._radioGeneration && p && p.title) {
+            updateUpNextRadioPill(p);
+          }
+        }).catch(() => {});
+      }, 2800);
+    }
+  }).catch(() => {});
+}
 
 function scheduleMusicRecommendationRefresh(trackItem) {
   clearTimeout(_musicRecRefreshTimer);
+  clearTimeout(_radioLookaheadTimer);
+  window._radioGeneration = (window._radioGeneration || 0) + 1;
+  state._radioPreparedTrack = null;
+  state._radioLookaheadTriggered = false;
+  updateUpNextRadioPill(null);
+
+  if (trackItem && window.pywebview && window.pywebview.api && window.pywebview.api.record_radio_played) {
+    window.pywebview.api.record_radio_played({
+      video_id: trackItem.video_id || '',
+      name: trackItem.name || '',
+      path: trackItem.path || ''
+    }).catch(() => {});
+  }
+
   _musicRecRefreshTimer = setTimeout(() => {
     if (!trackItem) return;
-    const rawName = String(trackItem.name || '').replace(/\.[a-z0-9]{2,4}$/i, '').trim();
-    const artist = (trackItem.series && !['Müzik', 'İzlemelik', 'Dizi_Seri', 'Etiketsiz', 'Canlı Akış'].includes(trackItem.series))
-      ? trackItem.series
-      : '';
-    const seedQ = artist && !rawName.toLowerCase().includes(artist.toLowerCase())
-      ? `${artist} - ${rawName}`
-      : rawName;
-    loadMusicRecommendations(seedQ, trackItem.video_id || '', false);
+    const { seedQ, vid } = _buildRadioSeedFromTrack(trackItem);
+    loadMusicRecommendations(seedQ, vid, false);
   }, 600);
+
+  if (state.autoplayRecommendations && trackItem && (trackItem.type === 'audio' || trackItem.category === 'Müzik')) {
+    const genSnap = window._radioGeneration;
+    _radioLookaheadTimer = setTimeout(() => {
+      if (genSnap !== window._radioGeneration || !state.autoplayRecommendations) return;
+      state._radioLookaheadTriggered = true;
+      triggerRadioLookahead(trackItem, false);
+    }, 2200);
+  }
 }
 
 function loadMusicRecommendations(seedQuery = '', seedVideoId = '', forceRefresh = false) {
@@ -7983,6 +8683,7 @@ function renderMusicRecommendations() {
       ${rec.duration_string ? `<span class="mrr-duration">${escapeHtml(rec.duration_string)}</span>` : ''}
       <div class="mrr-actions">
         <button class="btn btn-xs btn-primary btn-mrr-listen" data-tooltip="${escapeAttr(_t('dl.listen_tooltip'))}">${escapeHtml(_t('dl.listen_btn'))}</button>
+        <button class="btn-pl-quick-add btn-mrr-add-pl" title="${escapeAttr(_t('pl.add_to_playlist'))}">+</button>
         <button class="btn btn-xs btn-secondary btn-mrr-clip" data-tooltip="${escapeAttr(_t('dl.watch_tooltip'))}">🎬 ${_i18nLang() === 'en' ? 'Clip' : 'Klip'}</button>
         <button class="btn btn-xs btn-success btn-mrr-dl" data-tooltip="${escapeAttr(_t('music.download_btn'))}">📥</button>
       </div>
@@ -8015,6 +8716,16 @@ function renderMusicRecommendations() {
     const btnListen = row.querySelector('.btn-mrr-listen');
     btnListen.onclick = (e) => { e.stopPropagation(); listenNow(); };
     bindStreamPrefetchOnHover(btnListen, rec.url, 'audio');
+
+    const btnMrrAddPl = row.querySelector('.btn-mrr-add-pl');
+    if (btnMrrAddPl) {
+      btnMrrAddPl.onclick = (e) => {
+        e.stopPropagation();
+        if (typeof window.openPlaylistQuickPopover === 'function') {
+          window.openPlaylistQuickPopover(btnMrrAddPl, window.buildStreamPlaylistEntry(rec), rec.title || 'Müzik');
+        }
+      };
+    }
 
     const btnClip = row.querySelector('.btn-mrr-clip');
     btnClip.onclick = watchClip;
@@ -8052,6 +8763,47 @@ function playRecommendedQueue(startIndex = 0) {
 let _playedRecIdsSession = new Set();
 
 function playNextRecommendedSong() {
+  if (state._radioLoadingNext) return true;
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.consume_next_radio_track) {
+    state._radioLoadingNext = true;
+    const gen = window._radioGeneration;
+    const { seedQ, vid } = _buildRadioSeedFromTrack(state.currentTrack);
+    window.pywebview.api.consume_next_radio_track(seedQ, vid, gen).then(res => {
+      if (gen !== window._radioGeneration) return;
+      if (res && res.success && res.item) {
+        state._radioPreparedTrack = null;
+        updateUpNextRadioPill(null);
+        playMediaItem(res.item, null, { autoSwitchTab: false });
+        const badge = res.preloaded ? '⚡' : '📻';
+        showToast(`${badge} ${res.item.name}`);
+      } else {
+        // Yedek: mevcut state.musicRecommendations listesinden çal
+        const recs = state.musicRecommendations || [];
+        const fallback = recs.find(r => r.id && !_playedRecIdsSession.has(r.id)) || recs[0];
+        if (fallback) {
+          _playedRecIdsSession.add(fallback.id);
+          window.streamMediaDirect(fallback.url, 'audio', {
+            title: fallback.title,
+            channel: fallback.channel || '',
+            thumbnail: fallback.thumbnail || '',
+            autoSwitchTab: false
+          });
+        } else {
+          state.isPlaying = false;
+          updatePlayPauseUI(false);
+          showToast(`⚠️ ${(res && res.error) || 'Sıradaki müzik bulunamadı.'}`);
+        }
+      }
+    }).catch(err => {
+      state.isPlaying = false;
+      updatePlayPauseUI(false);
+      showToast(`⚠️ Otomatik müzik geçiş hatası: ${err}`);
+    }).finally(() => {
+      state._radioLoadingNext = false;
+    });
+    return true;
+  }
+
   const recs = state.musicRecommendations || [];
   if (recs.length === 0) return false;
   if (state.currentTrack && state.currentTrack.video_id) {
@@ -8067,10 +8819,34 @@ function playNextRecommendedSong() {
   window.streamMediaDirect(nextRec.url, 'audio', {
     title: nextRec.title,
     channel: nextRec.channel || '',
-    thumbnail: nextRec.thumbnail || ''
+    thumbnail: nextRec.thumbnail || '',
+    autoSwitchTab: false
   });
   return true;
 }
+
+(function initRadioUpNextControls() {
+  const btnSkip = document.getElementById('btn-np-skip-next');
+  if (btnSkip) {
+    btnSkip.onclick = (e) => {
+      e.stopPropagation();
+      state._radioPreparedTrack = null;
+      updateUpNextRadioPill(null);
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.skip_prepared_radio_track) {
+        const { seedQ, vid } = _buildRadioSeedFromTrack(state.currentTrack);
+        const gen = window._radioGeneration;
+        window.pywebview.api.skip_prepared_radio_track(seedQ, vid, gen).then(() => {
+          setTimeout(() => {
+            if (gen !== window._radioGeneration || state._radioPreparedTrack) return;
+            window.pywebview.api.get_prepared_radio_track(gen).then(p => {
+              if (gen === window._radioGeneration && p && p.title) updateUpNextRadioPill(p);
+            }).catch(() => {});
+          }, 2500);
+        }).catch(() => {});
+      }
+    };
+  }
+})();
 
 function initChannelsAndRecommendationsEvents() {
   // Kanal Arama Olayları
@@ -8166,6 +8942,12 @@ function initChannelsAndRecommendationsEvents() {
       btnToggleAutoRecs.textContent = `📻 Otomatik Öneri Radyosu: ${state.autoplayRecommendations ? 'Açık' : 'Kapalı'}`;
       if (window.pywebview && window.pywebview.api) {
         window.pywebview.api.save_settings({ autoplay_recommendations: state.autoplayRecommendations });
+      }
+      if (!state.autoplayRecommendations) {
+        state._radioPreparedTrack = null;
+        updateUpNextRadioPill(null);
+      } else if (state.currentTrack && (state.currentTrack.type === 'audio' || state.currentTrack.category === 'Müzik')) {
+        triggerRadioLookahead(state.currentTrack, false);
       }
       showToast(state.autoplayRecommendations
         ? '📻 Otomatik Öneri Radyosu Açıldı: Liste bittiğinde benzer şarkılar otomatik çalacak.'

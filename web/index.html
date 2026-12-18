@@ -351,35 +351,35 @@
                 <button class="btn btn-outline btn-xs" id="btn-preview-follow-channel" style="display:none;">➕ Takip Et</button>
               </div>
 
-              <!-- DiziSol Özel Dil & Altyazı Seçici (Yalnızca DiziSol içeriklerinde görünür) -->
-              <div class="dizisol-options-panel" id="dizisol-preview-options" style="display:none; margin: 10px 0; padding: 10px 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;">
+              <!-- Çoklu Dil & Altyazı Seçici (Yalnızca çift ses/altyazı destekli kaynaklarda görünür) -->
+              <div class="stream-options-panel" id="stream-preview-options" style="display:none; margin: 10px 0; padding: 10px 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;">
                 <div style="font-size: 11.5px; font-weight: 700; color: var(--accent); margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
                   <span>🎙️ Dil &amp; Altyazı Seçenekleri</span>
                 </div>
-                <div class="dizisol-audio-pills" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
-                  <label class="pill-radio-label" id="lbl-dizisol-audio-sub" style="font-size: 11.5px; cursor: pointer; display: flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 6px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);">
-                    <input type="radio" name="dizisol-audio-choice" value="sub" id="radio-dizisol-sub" checked>
+                <div class="stream-audio-pills" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+                  <label class="pill-radio-label" id="lbl-stream-audio-sub" style="font-size: 11.5px; cursor: pointer; display: flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 6px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);">
+                    <input type="radio" name="stream-audio-choice" value="sub" id="radio-stream-sub" checked>
                     <span>📝 Türkçe Altyazılı (Orijinal Ses)</span>
                   </label>
-                  <label class="pill-radio-label" id="lbl-dizisol-audio-dub" style="font-size: 11.5px; cursor: pointer; display: flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 6px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);">
-                    <input type="radio" name="dizisol-audio-choice" value="dub" id="radio-dizisol-dub">
+                  <label class="pill-radio-label" id="lbl-stream-audio-dub" style="font-size: 11.5px; cursor: pointer; display: flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 6px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);">
+                    <input type="radio" name="stream-audio-choice" value="dub" id="radio-stream-dub">
                     <span>🎙️ Türkçe Dublaj</span>
                   </label>
                 </div>
-                <div id="dizisol-sub-mode-wrap" style="display: flex; gap: 8px; font-size: 11px; color: var(--text-muted); align-items: center; margin-bottom: 8px;">
+                <div id="stream-sub-mode-wrap" style="display: flex; gap: 8px; font-size: 11px; color: var(--text-muted); align-items: center; margin-bottom: 8px;">
                   <span style="font-weight: 600;">Altyazı:</span>
                   <label style="cursor: pointer; display: flex; align-items: center; gap: 4px;">
-                    <input type="radio" name="dizisol-sub-mode" value="embed_and_file" checked>
+                    <input type="radio" name="stream-sub-mode" value="embed_and_file" checked>
                     <span>📦 Videoya Gömülü (Soft-Sub) + .srt Dosyası</span>
                   </label>
                   <label style="cursor: pointer; display: flex; align-items: center; gap: 4px;">
-                    <input type="radio" name="dizisol-sub-mode" value="file_only">
+                    <input type="radio" name="stream-sub-mode" value="file_only">
                     <span>📄 Sadece Harici .srt Dosyası</span>
                   </label>
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                   <span style="font-size: 11px; font-weight: 600; color: var(--text-muted);">🎬 Kalite:</span>
-                  <select id="select-dizisol-preview-quality" class="form-control" style="width: auto; min-width: 220px; height: 28px; line-height: 20px; font-size: 11.5px; padding: 2px 8px;">
+                  <select id="select-stream-preview-quality" class="form-control" style="width: auto; min-width: 220px; height: 28px; line-height: 20px; font-size: 11.5px; padding: 2px 8px;">
                     <option value="MP4_BEST">En Yüksek Kalite (4K / 1080p)</option>
                     <option value="MP4_2160">2160p 4K Ultra HD</option>
                     <option value="MP4_1440">1440p 2K Quad HD</option>
@@ -710,6 +710,15 @@
                   <input type="text" id="input-music-search" class="lib-search-input" placeholder="🔍 Müziklerde ara...">
                   <button class="btn btn-secondary btn-sm" id="btn-play-all-music">▶ Tümünü Çal</button>
                   <button class="btn btn-secondary btn-sm" id="btn-shuffle-all-music">🔀 Karıştır</button>
+                </div>
+              </div>
+
+              <div class="music-batch-bar" id="music-batch-bar" style="display:none;">
+                <span class="music-batch-count" id="music-batch-count">0 parça seçildi</span>
+                <div class="music-batch-actions">
+                  <button class="btn btn-primary btn-xs" id="btn-batch-add-pl">➕ Listeye Ekle</button>
+                  <button class="btn btn-outline btn-xs" id="btn-batch-remove-pl" style="display:none;">➖ Listeden Çıkar</button>
+                  <button class="btn btn-secondary btn-xs" id="btn-batch-clear">✕ Temizle</button>
                 </div>
               </div>
 
@@ -1284,19 +1293,6 @@
               <small style="display:block; margin-top:6px; color:var(--text-muted); font-size:11.5px;">Aramalarda veya indirmelerde bot engeli oluşursa, YouTube'a giriş yaptığınız tarayıcınızı seçebilirsiniz.</small>
             </div>
           </div>
-
-          <div class="card setting-card" style="margin-top: 18px;">
-            <div class="setting-header-group">
-              <h3>🎬 DiziSol Varsayılan Ses &amp; Dil Tercihi</h3>
-              <p class="setting-desc">DiziSol içerikleri analiz edildiğinde öncelikli olarak seçilecek dil seçeneği.</p>
-            </div>
-            <div class="form-group" style="margin-top: 14px;">
-              <select id="select-dizisol-audio-pref" class="form-control" style="max-width:260px;">
-                <option value="sub" selected>💬 Orijinal Ses + Türkçe Altyazı</option>
-                <option value="dub">🎙️ Türkçe Dublaj</option>
-              </select>
-            </div>
-          </div>
         </div>
 
         <!-- 2. Alt Sayfa: Temalar & Görünüm -->
@@ -1594,6 +1590,7 @@
       <button class="btn-icon" id="btn-np-fav" data-tooltip="Favorilere Ekle / Çıkar" title="Favorilere Ekle/Çıkar">
         <svg id="np-heart-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
       </button>
+      <button class="btn-icon np-pl-add-btn" id="btn-np-add-playlist" data-tooltip="Çalma Listesine Ekle" title="Çalma Listesine Ekle">+</button>
     </div>
 
     <div class="now-playing-center">
@@ -1629,6 +1626,10 @@
     </div>
 
     <div class="now-playing-right">
+      <div class="np-up-next-pill" id="np-up-next-pill" style="display:none;">
+        <span class="np-up-next-text" id="np-up-next-text">Sıradaki: ...</span>
+        <button class="np-up-next-skip" id="btn-np-skip-next" title="Sıradaki öneriyi değiştir">Geç</button>
+      </div>
       <button class="btn-icon" id="btn-goto-cinema" data-tooltip="Video Oynatıcı" title="Video Oynatıcı">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
       </button>
@@ -1695,9 +1696,9 @@
             <option value="Etiketsiz">📁 Etiketsiz</option>
           </select>
         </div>
-        <div class="form-group" id="modal-pl-dizisol-audio-group" style="display:none;">
-          <label for="modal-pl-dizisol-audio">🎙️ Tüm Bölümler İçin:</label>
-          <select id="modal-pl-dizisol-audio" class="form-control form-control-sm">
+        <div class="form-group" id="modal-pl-audio-group" style="display:none;">
+          <label for="modal-pl-audio">🎙️ Tüm Bölümler İçin:</label>
+          <select id="modal-pl-audio" class="form-control form-control-sm">
             <option value="sub" selected>📝 Türkçe Altyazılı</option>
             <option value="dub">🎙️ Türkçe Dublaj</option>
           </select>
@@ -1837,6 +1838,29 @@
   <div class="toast-notification" id="toast" style="display:none;"></div>
 
   <!-- Arka Plan Ses Öğesi -->
+  <!-- ==================== TEK TIK ÇALMA LİSTESİNE EKLE POPOVER ==================== -->
+  <div class="pl-quick-popover" id="playlist-quick-popover" style="display:none;" role="dialog" aria-label="Çalma Listesine Ekle">
+    <div class="pl-pop-header">
+      <span class="pl-pop-title" id="pl-pop-track-title">Çalma Listesine Ekle</span>
+      <button class="pl-pop-close" id="btn-close-pl-popover" title="Kapat">✕</button>
+    </div>
+    <div class="pl-pop-list" id="pl-pop-list"></div>
+    <div class="pl-pop-create-row">
+      <input type="text" id="input-popover-new-pl" placeholder="Yeni liste oluştur ve ekle...">
+      <button class="btn btn-primary btn-xs" id="btn-popover-create-pl" title="Oluştur ve Ekle">+</button>
+    </div>
+  </div>
+
+  <!-- ==================== PARÇA SAĞ TIK BAĞLAM MENÜSÜ ==================== -->
+  <div class="track-context-menu" id="track-context-menu" style="display:none;" role="menu">
+    <button class="tcm-item" data-action="play-now" id="tcm-play-now">▶ Şimdi Çal</button>
+    <button class="tcm-item" data-action="play-next" id="tcm-play-next">⏭ Sıradaki Olarak Çal</button>
+    <button class="tcm-item" data-action="add-queue" id="tcm-add-queue">➕ Kuyruğa Ekle</button>
+    <div class="tcm-divider"></div>
+    <button class="tcm-item" data-action="add-playlist" id="tcm-add-playlist">📋 Listeye Ekle</button>
+    <button class="tcm-item tcm-danger" data-action="remove-playlist" id="tcm-remove-playlist" style="display:none;">➖ Listeden Çıkar</button>
+  </div>
+
   <audio id="global-audio-player" crossorigin="anonymous" preload="metadata"></audio>
 
   <script src="app.js"></script>
