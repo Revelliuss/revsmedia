@@ -429,7 +429,7 @@ def ensure_yt_dlp():
 # ==================== UYGULAMA KİMLİĞİ & MERKEZİ KLASÖR MİMARİSİ ====================
 APP_ID = "revs_media_studio"
 APP_NAME = "Revs Media Studio"
-APP_VERSION = "5.2.0"
+APP_VERSION = "5.2.1"
 
 USER_PROFILE = os.environ.get("USERPROFILE", os.path.expanduser("~"))
 LEGACY_TYPO_DIR = os.path.join(USER_PROFILE, "Revs_Vi_Libary")
@@ -757,6 +757,70 @@ _HOME_FEED_CACHE = {}
 _YT_FEED_CONTINUATIONS = {}
 _YT_COOKIE_SOURCE_CACHE = {"ts": 0, "data": None}
 _HOME_FEED_LOCK = threading.Lock()
+_USER_STREAM_SEQ = 0
+_USER_STREAM_SEQ_LOCK = threading.Lock()
+_STREAM_HTTP_SESSION = None
+_STREAM_HTTP_SESSION_LOCK = threading.Lock()
+
+
+def _is_compatible_webview2_audio(f_item):
+    """
+    Katı WebView2 ses kodek beyaz listesi:
+    - iamf, ac-3, ec-3, eac3, dtsc, dtse, dts veya DRM'li akışları KESİNLİKLE reddeder.
+    - Yalnızca mp4a (m4a/aac), opus (webm/ogg), mp3, vorbis, flac, wav kabul eder.
+    """
+    if not isinstance(f_item, dict):
+        return False
+    if f_item.get("has_drm"):
+        return False
+    ac = str(f_item.get("acodec") or "").strip().lower()
+    ext = str(f_item.get("ext") or "").strip().lower()
+    if ac == "none":
+        return False
+    for bad in ("iamf", "ac-3", "ec-3", "eac3", "dtsc", "dtse", "dts", "alac"):
+        if bad in ac:
+            return False
+    if any(ok in ac for ok in ("mp4a", "aac", "opus", "mp3", "vorbis", "flac", "pcm", "wav")):
+        return True
+    if not ac and ext in ("m4a", "mp3", "aac", "webm", "ogg", "opus", "flac", "wav"):
+        return True
+    return False
+
+
+def _get_stream_http_session():
+    """IPv4 zorlamalı, connection pooling (keep-alive) destekli requests.Session döner."""
+    global _STREAM_HTTP_SESSION
+    with _STREAM_HTTP_SESSION_LOCK:
+        if _STREAM_HTTP_SESSION is not None:
+            return _STREAM_HTTP_SESSION
+        import requests as _req
+        from requests.adapters import HTTPAdapter as _HTTPAdapter
+        from urllib3.poolmanager import PoolManager as _PoolManager
+        import urllib3.util.connection as _u3_conn
+
+        # Yalnızca bu session için IPv4 (AF_INET) havuzu — ölü IPv6 beklemesini önler
+        class _IPv4PoolManager(_PoolManager):
+            def _new_pool(self, scheme, host, port, request_context=None):
+                return super()._new_pool(scheme, host, port, request_context=request_context)
+
+        class _IPv4Adapter(_HTTPAdapter):
+            def init_poolmanager(self, connections, maxsize, block=False, **pool_kwargs):
+                pool_kwargs["ssl_context"] = _GLOBAL_STREAM_SSL_CTX
+                # urllib3 socket_options + AF_INET zorlaması
+                self.poolmanager = _IPv4PoolManager(num_pools=connections, maxsize=maxsize, block=block, **pool_kwargs)
+
+        try:
+            _u3_conn.allowed_gai_family = lambda: socket.AF_INET
+        except Exception:
+            pass
+
+        sess = _req.Session()
+        adapter = _IPv4Adapter(pool_connections=32, pool_maxsize=64)
+        sess.mount("https://", adapter)
+        sess.mount("http://", adapter)
+        sess.verify = False
+        _STREAM_HTTP_SESSION = sess
+        return sess
 
 # ==================== DAHILI HTTP MEDYA, WEB & OBS OVERLAY SUNUCUSU (v5.0) ====================
 SERVER_PORT = 0
@@ -1557,6 +1621,85 @@ class LocalStreamingServerHandler(http.server.BaseHTTPRequestHandler):
                 pass
             return
 
+        # 1.75. FFmpeg Canlı Ses Dönüştürme Fallback'i (/yt_stream_transcode - Sıkı Token Korumalı)
+        if parsed.path.startswith('/yt_stream_transcode'):
+            if not self._is_valid_token(qs):
+                self.send_error(403, "Gecersiz veya eksik oturum tokeni")
+                return
+            sid = qs.get('sid', [None])[0] or qs.get('stream_id', [None])[0]
+            stream_info = _STREAM_PROXY_MAP.get(sid) if sid else None
+            direct_url = (stream_info.get("direct_url") or stream_info.get("url")) if stream_info else None
+            if not stream_info or not direct_url:
+                self.send_error(404, "Canli akis oturumu bulunamadi veya suresi doldu")
+                return
+            ff_p = get_ffmpeg_path()
+            if not ff_p:
+                self.send_error(503, "FFmpeg bulunamadi")
+                return
+            up_hdrs = dict(stream_info.get("headers") or {})
+            ua = up_hdrs.get("User-Agent") or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            cmd = [
+                ff_p, "-hide_banner", "-loglevel", "error",
+                "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "2",
+                "-user_agent", ua,
+                "-i", direct_url,
+                "-vn", "-c:a", "libmp3lame", "-b:a", "192k", "-ar", "44100", "-ac", "2",
+                "-f", "mp3", "pipe:1"
+            ]
+            if not send_body:
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/mpeg")
+                self.send_header("Cache-Control", "no-store")
+                self._send_cors_headers()
+                self.end_headers()
+                return
+            proc = None
+            try:
+                cflags = 0x08000000 if sys.platform == "win32" else 0
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    stdin=subprocess.DEVNULL,
+                    creationflags=cflags
+                )
+                _ACTIVE_SUBPROCESSES.add(proc)
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/mpeg")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.close_connection = True
+                self._send_cors_headers()
+                self.end_headers()
+                while not _SHUTTING_DOWN:
+                    chunk = proc.stdout.read(16384)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, socket.error, OSError):
+                pass
+            except Exception as e_tc:
+                try:
+                    self.send_error(502, f"Transcode hatasi: {e_tc}")
+                except Exception:
+                    pass
+            finally:
+                if proc is not None:
+                    try:
+                        if proc.poll() is None:
+                            proc.terminate()
+                            try:
+                                proc.wait(timeout=0.4)
+                            except Exception:
+                                proc.kill()
+                    except Exception:
+                        pass
+                    try:
+                        _ACTIVE_SUBPROCESSES.discard(proc)
+                    except Exception:
+                        pass
+            return
+
         # 1.8. Indirmeden Canli Video/Muzik Akis Proxy'si (/yt_stream - Sıkı Token Korumalı + Range 206 + CORS + HLS)
         if parsed.path.startswith('/yt_stream'):
             if not self._is_valid_token(qs):
@@ -1709,21 +1852,34 @@ class LocalStreamingServerHandler(http.server.BaseHTTPRequestHandler):
                     pass  # Eğer m3u8 olarak okunamazsa normal akış döngüsüne düş
 
             known_size = stream_info.get("filesize")
+            client_sent_range = bool(range_hdr)
+            client_start_b = 0
+            client_end_b = None
+            is_open_ended_chunked = False
             if range_hdr:
                 m_rng = re.match(r'bytes=(\d+)-(\d*)$', range_hdr.strip())
                 if is_http_stream and m_rng:
-                    start_b = int(m_rng.group(1))
+                    client_start_b = int(m_rng.group(1))
                     end_str = m_rng.group(2)
-                    chunk_window = (2 * 1024 * 1024) if start_b == 0 else (4 * 1024 * 1024)
+                    chunk_window = (2 * 1024 * 1024) if client_start_b == 0 else (4 * 1024 * 1024)
                     if not end_str:
-                        end_b = start_b + chunk_window - 1
+                        end_b = client_start_b + chunk_window - 1
                         if known_size and int(known_size) > 0:
                             end_b = min(end_b, int(known_size) - 1)
-                        up_headers["Range"] = f"bytes={start_b}-{end_b}"
+                        up_headers["Range"] = f"bytes={client_start_b}-{end_b}"
                     else:
+                        client_end_b = int(end_str)
                         up_headers["Range"] = range_hdr
                 else:
                     up_headers["Range"] = range_hdr
+            elif is_http_stream and is_youtube_stream and not is_hls_stream:
+                # Non-ranged googlevideo.com isteğinde YouTube 8 sn throttling'ini önlemek için
+                # ilk 2 MB dilimle başlayıp istemciye kesintisiz HTTP 200 (16 KB anında flush) akıt.
+                is_open_ended_chunked = True
+                init_end = (2 * 1024 * 1024) - 1
+                if known_size and int(known_size) > 0:
+                    init_end = min(init_end, int(known_size) - 1)
+                up_headers["Range"] = f"bytes=0-{init_end}"
 
             candidate_entries = [{"url": direct_url, "headers": dict(up_headers), "mime": stream_info.get("mime")}]
             if stream_info and isinstance(stream_info.get("fallback_entries"), list):
@@ -1742,50 +1898,72 @@ class LocalStreamingServerHandler(http.server.BaseHTTPRequestHandler):
                     if fu and not any(c["url"] == fu for c in candidate_entries):
                         candidate_entries.append({"url": fu, "headers": dict(up_headers), "mime": stream_info.get("mime")})
 
+            _proxy_sess = _get_stream_http_session()
+
+            def _open_single_req(c_u, c_hdrs, is_head=False):
+                req_hdrs = dict(c_hdrs or {})
+                if "User-Agent" not in req_hdrs:
+                    req_hdrs["User-Agent"] = up_headers.get("User-Agent")
+                req_hdrs["Connection"] = "keep-alive"
+                if "googlevideo.com" in str(c_u):
+                    for hk in ("Referer", "Origin", "Cookie", "referer", "origin", "cookie"):
+                        req_hdrs.pop(hk, None)
+                method = "HEAD" if is_head else "GET"
+                return _proxy_sess.request(
+                    method,
+                    c_u,
+                    headers=req_hdrs,
+                    stream=True,
+                    timeout=(6, 15),
+                    allow_redirects=True,
+                )
+
             def _try_open_candidates(entries_list):
                 _resp = None
                 _active_entry = None
-                _last_http = None
+                _last_http_code = None
+                _last_http_hdrs = {}
                 _last_net = None
+                _connect_ms = 0.0
                 for c_idx, c_entry in enumerate(entries_list):
                     c_u = c_entry["url"]
                     try:
                         c_hdrs = dict(c_entry.get("headers") or up_headers)
-                        if "User-Agent" not in c_hdrs:
-                            c_hdrs["User-Agent"] = up_headers.get("User-Agent")
-                        c_hdrs["Connection"] = "keep-alive"
                         if "Range" in up_headers and "Range" not in c_hdrs:
                             c_hdrs["Range"] = up_headers["Range"]
-                        if "googlevideo.com" in str(c_u):
-                            for hk in ("Referer", "Origin", "Cookie", "referer", "origin", "cookie"):
-                                c_hdrs.pop(hk, None)
-                        req = urllib.request.Request(c_u, headers=c_hdrs, method="HEAD" if not send_body else "GET")
-                        _resp = urllib.request.urlopen(req, timeout=15, context=_GLOBAL_STREAM_SSL_CTX)
+                        t_conn0 = time.perf_counter()
+                        r_cand = _open_single_req(c_u, c_hdrs, is_head=(not send_body))
+                        _connect_ms = (time.perf_counter() - t_conn0) * 1000.0
+                        if r_cand.status_code >= 400:
+                            _last_http_code = r_cand.status_code
+                            _last_http_hdrs = dict(r_cand.headers or {})
+                            try:
+                                r_cand.close()
+                            except Exception:
+                                pass
+                            if _last_http_code in (403, 404, 410, 416, 429, 500, 502, 503) and (c_idx + 1 < len(entries_list)):
+                                continue
+                            break
+                        _resp = r_cand
                         _active_entry = c_entry
                         if c_u != direct_url:
                             stream_info["direct_url"] = c_u
                             if c_entry.get("mime"):
                                 stream_info["mime"] = c_entry["mime"]
                         break
-                    except urllib.error.HTTPError as he:
-                        _last_http = he
-                        if he.code in (403, 404, 410, 416, 429, 500, 502, 503) and (c_idx + 1 < len(entries_list)):
-                            continue
-                        break
                     except Exception as e_net:
                         _last_net = e_net
                         if c_idx + 1 < len(entries_list):
                             continue
                         break
-                return _resp, _active_entry, _last_http, _last_net
+                return _resp, _active_entry, _last_http_code, _last_http_hdrs, _last_net, _connect_ms
 
-            up_resp, active_entry, last_http_err, last_net_err = _try_open_candidates(candidate_entries)
+            up_resp, active_entry, last_http_code, last_http_hdrs, last_net_err, up_connect_ms = _try_open_candidates(candidate_entries)
 
             # Otomatik 403/410 URL Yenileme: tüm adaylar 403/410 döndüyse güncel yt-dlp istemcisiyle taze URL çekip 1 kez yeniden dene
             if (
                 not up_resp
-                and last_http_err is not None
-                and last_http_err.code in (403, 410)
+                and last_http_code in (403, 410)
                 and stream_info
                 and stream_info.get("source_url")
                 and _APP_API_REF is not None
@@ -1812,19 +1990,19 @@ class LocalStreamingServerHandler(http.server.BaseHTTPRequestHandler):
                             stream_info["headers"] = dict(fresh_hdrs)
                             if fresh_mime:
                                 stream_info["mime"] = fresh_mime
-                            up_resp, active_entry, last_http_err, last_net_err = _try_open_candidates([
+                            up_resp, active_entry, last_http_code, last_http_hdrs, last_net_err, up_connect_ms = _try_open_candidates([
                                 {"url": fresh_u, "headers": fresh_hdrs, "mime": fresh_mime}
                             ])
                 except Exception as e_ref:
                     print(f"[Revs-Warn] /yt_stream 403 otomatik yenileme hatası: {e_ref}")
 
             if not up_resp:
-                if last_http_err is not None:
+                if last_http_code is not None:
                     try:
-                        self.send_response(last_http_err.code)
+                        self.send_response(last_http_code)
                         self._send_cors_headers()
-                        if last_http_err.headers and last_http_err.headers.get("Content-Range"):
-                            self.send_header("Content-Range", last_http_err.headers.get("Content-Range"))
+                        if last_http_hdrs.get("Content-Range"):
+                            self.send_header("Content-Range", last_http_hdrs.get("Content-Range"))
                         self.send_header("Content-Length", "0")
                         self.send_header("Connection", "keep-alive")
                         self.end_headers()
@@ -1834,29 +2012,43 @@ class LocalStreamingServerHandler(http.server.BaseHTTPRequestHandler):
                 self.send_error(502, f"Akis kaynagi yanit vermedi: {last_net_err or ''}")
                 return
 
+            t_first_b0 = time.perf_counter()
             try:
-                with up_resp:
-                    status_code = getattr(up_resp, "status", None) or up_resp.getcode() or (206 if range_hdr else 200)
-                    req_mime = (active_entry.get("mime") if active_entry else None) or stream_info.get("mime")
-                    up_ctype = str(up_resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-                    if up_ctype in ("audio/mp4", "audio/webm", "audio/mpeg", "audio/ogg", "audio/aac", "audio/flac", "audio/wav", "video/mp4", "video/webm"):
-                        c_type = up_ctype
-                    elif req_mime and str(req_mime).startswith(("audio/", "video/")):
-                        c_type = req_mime
+                status_code = up_resp.status_code or (206 if client_sent_range else 200)
+                req_mime = (active_entry.get("mime") if active_entry else None) or stream_info.get("mime")
+                up_ctype = str(up_resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                if up_ctype in ("audio/mp4", "audio/webm", "audio/mpeg", "audio/ogg", "audio/aac", "audio/flac", "audio/wav", "video/mp4", "video/webm"):
+                    c_type = up_ctype
+                elif req_mime and str(req_mime).startswith(("audio/", "video/")):
+                    c_type = req_mime
+                else:
+                    c_type = up_ctype or req_mime or "video/mp4"
+                c_len = up_resp.headers.get("Content-Length")
+                c_range = up_resp.headers.get("Content-Range")
+                acc_ranges = up_resp.headers.get("Accept-Ranges") or "bytes"
+
+                total_size = known_size
+                if c_range:
+                    m_tot = re.search(r'/(\d+)$', str(c_range))
+                    if m_tot:
+                        try:
+                            total_size = int(m_tot.group(1))
+                            stream_info["filesize"] = total_size
+                        except Exception:
+                            pass
+
+                if is_open_ended_chunked:
+                    # İstemci Range istemediyse 200 OK ve gerçek toplam Content-Length ile anında akıt
+                    self.send_response(200)
+                    self.send_header("Content-Type", c_type)
+                    self.send_header("Accept-Ranges", "bytes")
+                    if total_size and int(total_size) > 0:
+                        self.send_header("Content-Length", str(total_size))
+                        self.send_header("Connection", "keep-alive")
                     else:
-                        c_type = up_ctype or req_mime or "video/mp4"
-                    c_len = up_resp.headers.get("Content-Length")
-                    c_range = up_resp.headers.get("Content-Range")
-                    acc_ranges = up_resp.headers.get("Accept-Ranges") or "bytes"
-
-                    if c_range and not known_size:
-                        m_tot = re.search(r'/(\d+)$', str(c_range))
-                        if m_tot:
-                            try:
-                                stream_info["filesize"] = int(m_tot.group(1))
-                            except Exception:
-                                pass
-
+                        self.send_header("Connection", "close")
+                        self.close_connection = True
+                else:
                     self.send_response(status_code)
                     self.send_header("Content-Type", c_type)
                     self.send_header("Accept-Ranges", acc_ranges)
@@ -1868,32 +2060,65 @@ class LocalStreamingServerHandler(http.server.BaseHTTPRequestHandler):
                     else:
                         self.send_header("Connection", "close")
                         self.close_connection = True
-                    self._send_cors_headers()
-                    self.end_headers()
 
-                    if send_body:
-                        chunk_sz = 256 * 1024
-                        while not _SHUTTING_DOWN:
-                            chunk = up_resp.read(chunk_sz)
-                            if not chunk:
-                                break
-                            self.wfile.write(chunk)
-            except urllib.error.HTTPError as he:
-                try:
-                    self.send_response(he.code)
-                    self._send_cors_headers()
-                    if he.headers and he.headers.get("Content-Range"):
-                        self.send_header("Content-Range", he.headers.get("Content-Range"))
-                    self.send_header("Content-Length", "0")
-                    self.send_header("Connection", "keep-alive")
-                    self.end_headers()
-                except Exception:
-                    pass
+                self.send_header("X-Revs-Upstream-Ms", f"{up_connect_ms:.1f}")
+                self._send_cors_headers()
+                self.end_headers()
+
+                if send_body:
+                    bytes_sent = 0
+                    first_flushed = False
+                    for chunk in up_resp.iter_content(chunk_size=16384):
+                        if _SHUTTING_DOWN:
+                            break
+                        if not chunk:
+                            continue
+                        if not first_flushed:
+                            first_flushed = True
+                            stream_info["last_first_byte_ms"] = round((time.perf_counter() - t_first_b0) * 1000.0 + up_connect_ms, 1)
+                        self.wfile.write(chunk)
+                        bytes_sent += len(chunk)
+
+                    # Açık uçlu chunked 200 modunda sonraki 4 MB dilimleri kesintisiz getir
+                    if is_open_ended_chunked and total_size and bytes_sent < int(total_size) and not _SHUTTING_DOWN:
+                        cur_pos = bytes_sent
+                        active_u = (active_entry.get("url") if active_entry else direct_url) or direct_url
+                        base_next_hdrs = dict((active_entry.get("headers") if active_entry else up_headers) or up_headers)
+                        while cur_pos < int(total_size) and not _SHUTTING_DOWN:
+                            nxt_end = min(cur_pos + (4 * 1024 * 1024) - 1, int(total_size) - 1)
+                            base_next_hdrs["Range"] = f"bytes={cur_pos}-{nxt_end}"
+                            nxt_resp = None
+                            try:
+                                nxt_resp = _open_single_req(active_u, base_next_hdrs, is_head=False)
+                                if nxt_resp.status_code >= 400:
+                                    break
+                                seg_bytes = 0
+                                for chunk in nxt_resp.iter_content(chunk_size=16384):
+                                    if _SHUTTING_DOWN:
+                                        break
+                                    if not chunk:
+                                        continue
+                                    self.wfile.write(chunk)
+                                    seg_bytes += len(chunk)
+                                if seg_bytes <= 0:
+                                    break
+                                cur_pos += seg_bytes
+                            finally:
+                                if nxt_resp is not None:
+                                    try:
+                                        nxt_resp.close()
+                                    except Exception:
+                                        pass
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, socket.error, OSError):
                 pass
             except Exception:
                 try:
                     self.send_error(502, "Uzak medya akisi alinamadi")
+                except Exception:
+                    pass
+            finally:
+                try:
+                    up_resp.close()
                 except Exception:
                     pass
             return
@@ -1996,7 +2221,7 @@ class LocalStreamingServerHandler(http.server.BaseHTTPRequestHandler):
 
 class ThreadedServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
-    allow_reuse_address = (sys.platform != "win32")
+    allow_reuse_address = True
 
     def handle_error(self, request, client_address):
         ex_type, ex_val, _ = sys.exc_info()
@@ -5397,22 +5622,34 @@ class AppApi:
                     }
                 })
             else:
-                # Akış/Analiz modunda 1. Öncelik: Hızlı TV/Safari/VR 1080p+/4K Akış Çözümleyici
+                # Akış/Analiz modunda 1. Öncelik: Doğal yt-dlp Varsayılan İstemcisi (IPv4 + yt_dlp_ejs; gerçek 206 m4a/1080p)
                 attempts.append({
-                    "name": "Doğal yt-dlp Format Akışı (1080p+/4K)",
+                    "name": "Doğal yt-dlp Varsayılan Akış Motoru (IPv4)",
+                    "extractor_args": {
+                        'generic': {
+                            'impersonate': ['chrome']
+                        }
+                    }
+                })
+                # 2. Yedek: android_vr / tv_embedded / web
+                attempts.append({
+                    "name": "Android VR / TV Embedded / Web Fallback",
                     "extractor_args": {
                         'youtube': {
-                            'player_client': ['tv', 'web_safari', 'android_vr', 'ios']
+                            'player_client': ['android_vr', 'tv_embedded', 'web']
                         },
                         'generic': {
                             'impersonate': ['chrome']
                         }
                     }
                 })
-                # 2. Yedek: Doğal yt-dlp Varsayılan İstemcisi
+                # 3. Yedek: TV / Safari / iOS Fallback
                 attempts.append({
-                    "name": "Doğal yt-dlp Varsayılan Fallback",
+                    "name": "TV / Web Safari / iOS Fallback",
                     "extractor_args": {
+                        'youtube': {
+                            'player_client': ['tv', 'web_safari', 'ios']
+                        },
                         'generic': {
                             'impersonate': ['chrome']
                         }
@@ -5425,7 +5662,8 @@ class AppApi:
             current_opts['logger'] = YtdlQuietLogger()
             current_opts['nocheckcertificate'] = True
             current_opts['legacy_server_connect'] = True
-            current_opts['socket_timeout'] = 15
+            current_opts['force_ipv4'] = True
+            current_opts['socket_timeout'] = 12
             current_opts['writesubtitles'] = False
             current_opts['writeautomaticsub'] = False
             current_opts['allsubtitles'] = False
@@ -5483,6 +5721,7 @@ class AppApi:
         try:
             cmd = [
                 exe_p,
+                "--force-ipv4",
                 "--ignore-config",
                 "--no-write-subs",
                 "--no-write-auto-subs",
@@ -6028,6 +6267,8 @@ class AppApi:
                 'no_warnings': True,
                 'geo_bypass': True,
                 'nocheckcertificate': True,
+                'force_ipv4': True,
+                'socket_timeout': 12,
                 'writesubtitles': False,
                 'writeautomaticsub': False,
                 'allsubtitles': False,
@@ -6052,6 +6293,8 @@ class AppApi:
                 'no_warnings': True,
                 'geo_bypass': True,
                 'nocheckcertificate': True,
+                'force_ipv4': True,
+                'socket_timeout': 12,
                 'writesubtitles': False,
                 'writeautomaticsub': False,
                 'allsubtitles': False,
@@ -6115,6 +6358,18 @@ class AppApi:
                 target = f"https://www.youtube.com/watch?v={vid_param}"
         return target, title_hint, channel_hint, thumb_hint
 
+    def cancel_background_prefetch(self):
+        """Kullanıcı yeni bir şarkı/video başlattığında çalışan arka plan pre-fetch işlerini iptal eder."""
+        global _USER_STREAM_SEQ
+        with _USER_STREAM_SEQ_LOCK:
+            _USER_STREAM_SEQ += 1
+            cur_seq = _USER_STREAM_SEQ
+        if hasattr(self, "_radio_lock"):
+            with self._radio_lock:
+                self._radio_generation += 1
+                self._radio_preparing = False
+        return {"cancelled": True, "seq": cur_seq}
+
     def prefetch_stream_media(self, url_or_query, mode="video"):
         """
         Kullanıcı bir videonun üzerine geldiğinde (hover) veya tekli önizleme açıldığında
@@ -6127,9 +6382,14 @@ class AppApi:
         if (target, "video") in _STREAM_RESOLVE_CACHE and (now - _STREAM_RESOLVE_CACHE[(target, "video")]["ts"] < 1200):
             return {"success": True, "cached": True}
 
+        with _USER_STREAM_SEQ_LOCK:
+            my_seq = _USER_STREAM_SEQ
+
         def _bg_warm():
             try:
-                self.resolve_stream_media(target, mode=mode)
+                if _USER_STREAM_SEQ != my_seq or _SHUTTING_DOWN:
+                    return
+                self.resolve_stream_media(target, mode=mode, priority="prefetch")
             except Exception:
                 pass
 
@@ -6577,12 +6837,13 @@ class AppApi:
             print(f"[Revs-Warn] _direct_social_download_fallback hatası: {e_soc}")
             return None
 
-    def resolve_stream_media(self, url_or_query, mode="video", title_hint="", channel_hint="", thumb_hint="", preferred_quality="1080p", force_refresh=False):
+    def resolve_stream_media(self, url_or_query, mode="video", title_hint="", channel_hint="", thumb_hint="", preferred_quality="1080p", force_refresh=False, priority="user"):
         """
         Videolari veya muzikleri bilgisayara indirmeden dogrudan uygulama ici Sinema Oynaticisinda
         (1080p Full HD / 1440p 2K / 2160p 4K + Kalite Secici + 10-Bant Ekolayzer + Subwoofer destekli)
         veya Muzik Calar'da aninda oynatir.
         """
+        t_resolve_start = time.perf_counter()
         mode = "audio" if str(mode).lower() == "audio" else "video"
         target, title_hint, channel_hint, thumb_hint = self._normalize_stream_target(
             url_or_query, title_hint, channel_hint, thumb_hint
@@ -6853,10 +7114,14 @@ class AppApi:
                 'quiet': True,
                 'no_warnings': True,
                 'geo_bypass': True,
+                'nocheckcertificate': True,
+                'force_ipv4': True,
+                'socket_timeout': 12,
                 'writesubtitles': False,
                 'writeautomaticsub': False,
                 'allsubtitles': False,
-                'ignoreconfig': True
+                'ignoreconfig': True,
+                'logger': YtdlQuietLogger(),
             }
 
             # Twitter / X (x.com / twitter.com) için 0.3sn Süper Hızlı Doğrudan Çözümleme
@@ -6874,24 +7139,28 @@ class AppApi:
                     proto = str(f_it.get("protocol") or "").lower()
                     if proto not in ("https", "http", "") or str(f_it.get("url")).endswith(".m3u8"):
                         continue
-                    ac = str(f_it.get("acodec") or "").lower()
-                    if ac in ("", "none"):
-                        continue
-                    if any(bad in ac for bad in ("iamf", "ac-3", "ec-3", "eac3", "dtse", "dts")):
-                        continue
-                    return True
+                    if _is_compatible_webview2_audio(f_it):
+                        return True
                 return False
 
-            # 1. AŞAMA: Hem Video hem Audio modunda 1. öncelik olarak yt-dlp (JS cipher / n-parametre çözümlü) kullan.
-            # (Raw InnerTube ANDROID_VR URL'leri googlevideo.com'da 403 Forbidden döndüğü için yalnızca son çare olarak kullanılır.)
+            # 1. AŞAMA: Aynı süreç içinde IPv4 zorlamalı yt_dlp kullan (soğuk yt-dlp.exe başlatma yok).
+            # Kullanıcı tıklaması (priority='user') arka plan pre-fetch kilidine ASLA takılmaz!
+            t_extract0 = time.perf_counter()
             if not isinstance(info, dict) or not info.get("formats"):
                 try:
-                    warm_ydl = self._get_warm_stream_ydl()
-                    with self._warm_stream_lock:
-                        info = warm_ydl.extract_info(target, download=False)
+                    if priority == "user":
+                        user_opts = dict(fallback_opts)
+                        user_opts['extractor_args'] = {'generic': {'impersonate': ['chrome']}}
+                        with yt_dlp.YoutubeDL(user_opts) as u_ydl:
+                            info = u_ydl.extract_info(target, download=False)
+                    else:
+                        warm_ydl = self._get_warm_stream_ydl()
+                        with self._warm_stream_lock:
+                            info = warm_ydl.extract_info(target, download=False)
                 except Exception as e_warm:
                     err = str(e_warm)
-                    self._warm_stream_ydl_inst = None
+                    if priority != "user":
+                        self._warm_stream_ydl_inst = None
 
             # 2. AŞAMA: Format bulunamadıysa, audio modunda çalınabilir ses yoksa veya video modunda 1080p yoksa robust yt-dlp fallback çalıştır
             needs_robust = (
@@ -7037,25 +7306,22 @@ class AppApi:
                 return "video/mp4"
 
             def _is_unsupported_browser_audio(f_item):
-                ac = str(f_item.get("acodec") or "").lower()
-                return any(bad in ac for bad in ("iamf", "ac-3", "ec-3", "eac3", "dtse", "dts"))
+                return not _is_compatible_webview2_audio(f_item)
 
-            # Öncelik 1: Doğrudan HTTP/HTTPS ses formatları
-            # (WebView2 uyumlu sıralama: bestaudio[ext=m4a] > bestaudio[acodec^=mp4a] > mp3 > bestaudio[acodec=opus] > bestaudio)
+            # Öncelik 1: Doğrudan HTTP/HTTPS ses formatları (Katı WebView2 Beyaz Listesi)
+            # (m4a / mp4a > mp3 > opus / webm > aac / vorbis / flac / wav; iamf/ac-3/ec-3/dtsc KESİNLİKLE reddedilir)
             raw_audio_candidates = [
                 f for f in http_formats
                 if f.get("acodec") not in (None, "none")
                 or f.get("ext") in ("m4a", "mp3", "aac", "opus", "ogg", "flac", "wav")
                 or (f.get("vcodec") is None and f.get("ext") in ("mp4", "webm"))
             ]
-            # Tarayıcıların çözemediği iamf/ac-3/ec-3 akışlarını standart format varken dışla
-            compat_audio_candidates = [f for f in raw_audio_candidates if not _is_unsupported_browser_audio(f)]
-            audio_candidates = compat_audio_candidates if compat_audio_candidates else raw_audio_candidates
+            audio_candidates = [f for f in raw_audio_candidates if _is_compatible_webview2_audio(f)]
             if not audio_candidates:
-                # Progressive MP4 formatlarını ses kaynağı olarak yedekle
+                # Progressive MP4 formatlarını yalnızca uyumlu ses kodeği taşıyorsa yedekle
                 audio_candidates = [
                     f for f in http_formats
-                    if f.get("acodec") not in (None, "none") or (f.get("ext") == "mp4" and f.get("vcodec") not in (None, "none"))
+                    if _is_compatible_webview2_audio(f) or (f.get("ext") == "mp4" and f.get("vcodec") not in (None, "none") and not f.get("has_drm") and not any(bad in str(f.get("acodec") or "").lower() for bad in ("iamf", "ac-3", "ec-3", "eac3", "dtsc", "dtse", "dts")))
                 ]
 
             def _rank_audio(x):
@@ -7437,7 +7703,7 @@ class AppApi:
                 if cli_exe:
                     try:
                         fmt_arg = "bestaudio[ext=m4a]/bestaudio/best" if mode == "audio" else "best[ext=mp4]/best"
-                        res = silent_run([cli_exe, "--ignore-config", "--no-write-subs", "--no-write-auto-subs", "--no-check-certificate", "--no-warnings", "--no-playlist", "-f", fmt_arg, "-g", target], capture_output=True, timeout=15)
+                        res = silent_run([cli_exe, "--force-ipv4", "--ignore-config", "--no-write-subs", "--no-write-auto-subs", "--no-check-certificate", "--no-warnings", "--no-playlist", "-f", fmt_arg, "-g", target], capture_output=True, timeout=15)
                         if res.returncode == 0 and res.stdout:
                             lines = [ln.strip() for ln in res.stdout.decode("utf-8", errors="ignore").splitlines() if ln.strip().startswith("http")]
                             if lines:
@@ -7481,6 +7747,11 @@ class AppApi:
                 if not selected_q:
                     selected_q = max(candidate_pool, key=lambda q: (int(q.get("height") or 0), _vcodec_priority(q)))
 
+            extract_ms = round((time.perf_counter() - t_resolve_start) * 1000.0, 1)
+            aud_transcode_url = ""
+            if best_audio_proxy_url and "/yt_stream?" in best_audio_proxy_url:
+                aud_transcode_url = best_audio_proxy_url.replace("/yt_stream?", "/yt_stream_transcode?", 1)
+
             # Hem Video hem Ses önbellek nesnelerini aynı anda oluştur (Anında mod geçişi için)
             video_item_obj = None
             if selected_q:
@@ -7494,6 +7765,7 @@ class AppApi:
                     "direct_url": selected_q["direct_url"],
                     "url": selected_q["url"],
                     "stream_audio_url": selected_q.get("stream_audio_url") or "",
+                    "stream_audio_transcode_url": aud_transcode_url if selected_q.get("needs_audio") else "",
                     "audio_url": selected_q.get("audio_url") or selected_q.get("stream_audio_url") or "",
                     "direct_audio_url": selected_q.get("direct_audio_url") or (best_audio_direct_url if selected_q.get("needs_audio") else ""),
                     "audio_headers": dict(selected_q.get("audio_headers") or ({} if not selected_q.get("needs_audio") else ((best_audio_fmt.get("http_headers") if best_audio_fmt else None) or base_headers))),
@@ -7519,7 +7791,8 @@ class AppApi:
                     "video_id": vid_id,
                     "is_fav": False,
                     "thumb_url": thumb,
-                    "has_thumb": bool(thumb)
+                    "has_thumb": bool(thumb),
+                    "timing": {"extract_ms": extract_ms}
                 }
                 _STREAM_RESOLVE_CACHE[(target, "video")] = {"ts": now, "item": video_item_obj}
 
@@ -7531,6 +7804,7 @@ class AppApi:
                 aud_hdrs = dict((best_audio_fmt.get("http_headers") if best_audio_fmt else None) or base_headers)
                 aud_ext = (best_audio_fmt.get("ext") if best_audio_fmt else (selected_q.get("ext") if selected_q else "m4a")) or "m4a"
                 aud_codec = (best_audio_fmt.get("acodec") if best_audio_fmt else "") or ""
+                final_tc_url = aud_transcode_url or (aud_final_proxy.replace("/yt_stream?", "/yt_stream_transcode?", 1) if "/yt_stream?" in aud_final_proxy else "")
                 audio_item_obj = {
                     "name": title,
                     "path": f"stream://{vid_id}",
@@ -7540,7 +7814,9 @@ class AppApi:
                     "direct_audio_url": aud_final_direct,
                     "audio_headers": aud_hdrs,
                     "url": aud_final_proxy,
+                    "transcode_url": final_tc_url,
                     "stream_audio_url": aud_final_proxy,
+                    "stream_audio_transcode_url": final_tc_url,
                     "audio_url": aud_final_proxy,
                     "mime": best_audio_mime if best_audio_proxy_url else "video/mp4",
                     "ext": aud_ext,
@@ -7563,7 +7839,8 @@ class AppApi:
                     "video_id": vid_id,
                     "is_fav": False,
                     "thumb_url": thumb,
-                    "has_thumb": bool(thumb)
+                    "has_thumb": bool(thumb),
+                    "timing": {"extract_ms": extract_ms}
                 }
                 _STREAM_RESOLVE_CACHE[(target, "audio")] = {"ts": now, "item": audio_item_obj}
 
@@ -7573,7 +7850,7 @@ class AppApi:
 
             if mode == "audio":
                 self.record_listening_event(chosen_item)
-            return {"success": True, "item": dict(chosen_item)}
+            return {"success": True, "item": dict(chosen_item), "timing": {"extract_ms": extract_ms}}
 
     # ==================== YOUTUBE KANAL ARAMA, TAKIP & HIZLI ICERIK MOTORU ====================
     def get_followed_channels(self):
@@ -8356,6 +8633,7 @@ class AppApi:
                             "no_warnings": True,
                             "ignoreerrors": True,
                             "nocheckcertificate": True,
+                            "force_ipv4": True,
                             "socket_timeout": 5,
                             "ignoreconfig": True,
                             "logger": YtdlQuietLogger(),
@@ -9610,6 +9888,7 @@ class AppApi:
                             "quiet": True,
                             "no_warnings": True,
                             "ignoreerrors": True,
+                            "force_ipv4": True,
                             "socket_timeout": 5,
                             "ignoreconfig": True,
                             "logger": YtdlQuietLogger(),
@@ -11036,6 +11315,7 @@ class AppApi:
                 if cli_exe and not task.get("_cancelled"):
                     cli_cmd = [
                         cli_exe,
+                        "--force-ipv4",
                         "--ignore-config",
                         "--no-write-subs",
                         "--no-write-auto-subs",
