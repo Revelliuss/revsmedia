@@ -509,6 +509,9 @@ const state = {
   musicRecSeedLabel: 'Akıllı Keşif',
   musicRecSeeds: [],
   autoplayRecommendations: true,
+  autoplayEnabled: true,
+  playbackContext: 'library',
+  selectedTrackItemsByEntry: new Map(),
   onlineStreamQueue: [],
   videoListViewMode: 'grid',
   preferredStreamQuality: '1080p',
@@ -1946,9 +1949,12 @@ function renderLibrary() {
     return;
   }
 
-  filtered.forEach(item => {
+  let lastLibSelIdx = -1;
+  filtered.forEach((item, libIdx) => {
     const card = document.createElement('div');
-    card.className = 'media-card';
+    const entryVal = item.path || item.url || '';
+    const isSel = Boolean(entryVal && state.selectedMusicPaths && state.selectedMusicPaths.has(entryVal));
+    card.className = `media-card${isSel ? ' selected' : ''}`;
     const isVid = item.type === 'video';
     let thumbHtml = '';
     if (item.has_thumb && item.thumb_url) {
@@ -1962,6 +1968,7 @@ function renderLibrary() {
 
     card.innerHTML = `
       <div class="media-thumb-box">
+        <input type="checkbox" class="lib-select-cb" ${isSel ? 'checked' : ''} aria-label="Select item">
         ${thumbHtml}
         <div class="media-play-overlay">
           <div class="play-circle">▶</div>
@@ -1993,7 +2000,63 @@ function renderLibrary() {
         </button>
       </div>
     `;
-    card.onclick = () => playMediaItem(item);
+    const libCb = card.querySelector('.lib-select-cb');
+    if (libCb) {
+      libCb.onclick = (e) => {
+        e.stopPropagation();
+        if (!state.selectedMusicPaths) state.selectedMusicPaths = new Set();
+        if (!state.selectedTrackItemsByEntry) state.selectedTrackItemsByEntry = new Map();
+        if (libCb.checked) {
+          state.selectedMusicPaths.add(entryVal);
+          state.selectedTrackItemsByEntry.set(entryVal, item);
+        } else {
+          state.selectedMusicPaths.delete(entryVal);
+          state.selectedTrackItemsByEntry.delete(entryVal);
+        }
+        lastLibSelIdx = libIdx;
+        card.classList.toggle('selected', libCb.checked);
+        if (typeof updateMusicBatchBar === 'function') updateMusicBatchBar();
+      };
+    }
+    card.onclick = (e) => {
+      if (e && (e.ctrlKey || e.metaKey)) {
+        if (!state.selectedMusicPaths) state.selectedMusicPaths = new Set();
+        if (!state.selectedTrackItemsByEntry) state.selectedTrackItemsByEntry = new Map();
+        const nextChecked = !state.selectedMusicPaths.has(entryVal);
+        if (nextChecked) {
+          state.selectedMusicPaths.add(entryVal);
+          state.selectedTrackItemsByEntry.set(entryVal, item);
+        } else {
+          state.selectedMusicPaths.delete(entryVal);
+          state.selectedTrackItemsByEntry.delete(entryVal);
+        }
+        lastLibSelIdx = libIdx;
+        if (libCb) libCb.checked = nextChecked;
+        card.classList.toggle('selected', nextChecked);
+        if (typeof updateMusicBatchBar === 'function') updateMusicBatchBar();
+        return;
+      }
+      if (e && e.shiftKey && lastLibSelIdx >= 0) {
+        if (!state.selectedMusicPaths) state.selectedMusicPaths = new Set();
+        if (!state.selectedTrackItemsByEntry) state.selectedTrackItemsByEntry = new Map();
+        const lo = Math.min(lastLibSelIdx, libIdx);
+        const hi = Math.max(lastLibSelIdx, libIdx);
+        for (let i = lo; i <= hi; i++) {
+          const it = filtered[i];
+          const ev = it.path || it.url || '';
+          if (ev) {
+            state.selectedMusicPaths.add(ev);
+            state.selectedTrackItemsByEntry.set(ev, it);
+          }
+        }
+        renderLibrary();
+        if (typeof updateMusicBatchBar === 'function') updateMusicBatchBar();
+        return;
+      }
+      state.playbackContext = 'library';
+      if (typeof syncAutoplayToggleUI === 'function') syncAutoplayToggleUI();
+      playMediaItem(item);
+    };
     container.appendChild(card);
   });
 }
@@ -2332,7 +2395,7 @@ window.switchMusicSubTab = function(subTab) {
 
 let _ytmusicFeedEntries = [];
 let _isYtMusicLoading = false;
-let _currentYtMusicCategory = 'trends';
+let _currentYtMusicCategory = 'global';
 
 function initYouTubeMusicPortal() {
   initYouTubeMusicNative();
@@ -2411,7 +2474,7 @@ function initYouTubeMusicNative() {
       btn.onclick = () => {
         chipsContainer.querySelectorAll('.ytmusic-cat-chip').forEach(c => c.classList.remove('active'));
         btn.classList.add('active');
-        const cat = btn.getAttribute('data-cat') || 'trends';
+        const cat = btn.getAttribute('data-cat') || 'global';
         _currentYtMusicCategory = cat;
         if (inpSearch) inpSearch.value = '';
         loadYouTubeMusicFeed(false, cat);
@@ -2420,11 +2483,11 @@ function initYouTubeMusicNative() {
   }
 
   if (!_ytmusicFeedEntries || _ytmusicFeedEntries.length === 0) {
-    loadYouTubeMusicFeed(false, 'trends');
+    loadYouTubeMusicFeed(false, 'global');
   }
 }
 
-function loadYouTubeMusicFeed(forceRefresh = false, category = 'trends', query = '') {
+function loadYouTubeMusicFeed(forceRefresh = false, category = 'global', query = '') {
   if (_isYtMusicLoading) return;
   if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.get_youtube_music_feed) return;
 
@@ -2450,31 +2513,36 @@ function loadYouTubeMusicFeed(forceRefresh = false, category = 'trends', query =
       btnRefresh.disabled = false;
       btnRefresh.style.opacity = '1';
       const spanIcon = btnRefresh.querySelector('span') || btnRefresh;
-      spanIcon.textContent = '🔄 Yenile';
+      spanIcon.textContent = _t('music.ytm_refresh_shuffle');
     }
     if (res && res.success && Array.isArray(res.entries)) {
       _ytmusicFeedEntries = res.entries;
       if (titleEl) {
         if (query) {
-          titleEl.textContent = `🔍 Arama: "${query}"`;
+          titleEl.textContent = `🔍 ${query}`;
         } else {
           const catLabels = {
-            trends: '🔥 Trendler & Zirvedeki Müzikler',
-            pop: '🇹🇷 Türkçe Pop Hit',
-            rap: '🎧 Türkçe Rap & Trap',
-            acoustic: '☕ Akustik & Dinlendirici',
-            rock: '🎸 Rock & Alternatif',
-            lofi: '🌙 Lo-Fi & Chill Beats',
-            global: '🌍 Global Top 50 Hits',
-            edm: '⚡ Elektronik & Dans'
+            global: _t('music.ytm_cat_global'),
+            trends: _t('music.ytm_cat_global'),
+            pop: _t('music.ytm_cat_pop'),
+            rock: _t('music.ytm_cat_rock'),
+            hiphop: _t('music.ytm_cat_hiphop'),
+            rap: _t('music.ytm_cat_hiphop'),
+            electronic: _t('music.ytm_cat_electronic'),
+            lofi: _t('music.ytm_cat_electronic'),
+            edm: _t('music.ytm_cat_electronic'),
+            ost: _t('music.ytm_cat_ost'),
+            classics: _t('music.ytm_cat_classics'),
+            acoustic: _t('music.ytm_cat_classics'),
+            turkish: _t('music.ytm_cat_turkish')
           };
-          titleEl.textContent = `🔴 YouTube Müzik: ${catLabels[category] || 'Müzik Akışı'}`;
+          titleEl.textContent = `🔴 YouTube Music: ${catLabels[category] || _t('music.ytm_cat_global')}`;
         }
       }
-      if (countBadge) countBadge.textContent = `${res.entries.length} Parça`;
+      if (countBadge) countBadge.textContent = _t('music.tracks_count', { count: res.entries.length });
       renderYouTubeMusicFeed(res.entries);
       if (forceRefresh) {
-        showToast(`✅ YouTube Müzik listesi güncellendi (${res.entries.length} parça)`);
+        showToast(`✅ ${res.entries.length} ${ _t('pl.tracks_unit') }`);
       }
     } else {
       if (container) {
@@ -2487,14 +2555,15 @@ function loadYouTubeMusicFeed(forceRefresh = false, category = 'trends', query =
       btnRefresh.disabled = false;
       btnRefresh.style.opacity = '1';
       const spanIcon = btnRefresh.querySelector('span') || btnRefresh;
-      spanIcon.textContent = '🔄 Yenile';
+      spanIcon.textContent = _t('music.ytm_refresh_shuffle');
     }
     if (container) {
-      container.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1; padding: 30px; text-align: center;"><p>❌ Hata oluştu: ${err}</p></div>`;
+      container.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1; padding: 30px; text-align: center;"><p>❌ ${escapeHtml(String(err))}</p></div>`;
     }
   });
 }
 
+let _lastYtmSelIdx = -1;
 function renderYouTubeMusicFeed(entries) {
   state.ytMusicEntries = Array.isArray(entries) ? entries : [];
   const container = document.getElementById('ytmusic-tracks-container');
@@ -2506,17 +2575,23 @@ function renderYouTubeMusicFeed(entries) {
     return;
   }
 
-  entries.forEach(track => {
+  entries.forEach((track, ytmIdx) => {
+    const entryVal = window.buildStreamPlaylistEntry(track);
+    const isSel = Boolean(state.selectedMusicPaths && state.selectedMusicPaths.has(entryVal));
     const card = document.createElement('div');
-    card.className = 'ytmusic-track-card';
+    card.className = `ytmusic-track-card${isSel ? ' selected' : ''}`;
+    card.dataset.ytmIdx = String(ytmIdx);
     card.innerHTML = `
-      <div class="ytmusic-track-thumb-wrap">
-        <img src="${escapeAttr(track.thumbnail || 'app_icon.png')}" class="ytmusic-track-thumb" loading="lazy" onerror="this.src='app_icon.png'">
-        <div class="ytmusic-play-overlay">▶</div>
-      </div>
-      <div class="ytmusic-track-body">
-        <div class="ytmusic-track-title" data-i18n-skip="1" title="${escapeAttr(track.title)}">${escapeHtml(track.title)}</div>
-        <div class="ytmusic-track-artist" data-i18n-skip="1">👤 ${escapeHtml(track.artist)}${track.duration_string ? ` • ⏱️ ${track.duration_string}` : ''}</div>
+      <div class="ytmusic-card-top">
+        <input type="checkbox" class="ytm-select-cb" ${isSel ? 'checked' : ''} aria-label="Select track">
+        <div class="ytmusic-track-thumb-wrap">
+          <img src="${escapeAttr(track.thumbnail || 'app_icon.png')}" class="ytmusic-track-thumb" loading="lazy" onerror="this.src='app_icon.png'">
+          <div class="ytmusic-play-overlay">▶</div>
+        </div>
+        <div class="ytmusic-track-body">
+          <div class="ytmusic-track-title" data-i18n-skip="1" title="${escapeAttr(track.title)}">${escapeHtml(track.title)}</div>
+          <div class="ytmusic-track-artist" data-i18n-skip="1">👤 ${escapeHtml(track.artist)}${track.duration_string ? ` • ⏱️ ${track.duration_string}` : ''}</div>
+        </div>
       </div>
       <div class="ytmusic-track-actions">
         <button class="btn btn-xs btn-primary btn-ytm-play" title="${escapeAttr(_t('dl.listen_tooltip'))}">${escapeHtml(_t('dl.listen_btn'))}</button>
@@ -2534,7 +2609,8 @@ function renderYouTubeMusicFeed(entries) {
         title: track.title,
         channel: track.artist || 'YouTube Music',
         thumbnail: track.thumbnail,
-        streamQueue: entries
+        streamQueue: entries,
+        playbackContext: 'single'
       }));
     };
     const playVideo = (e) => {
@@ -2546,7 +2622,8 @@ function renderYouTubeMusicFeed(entries) {
         title: track.title,
         channel: track.artist || 'YouTube Music',
         thumbnail: track.thumbnail,
-        streamQueue: entries
+        streamQueue: entries,
+        playbackContext: 'single'
       }));
     };
     const downloadSong = (e) => {
@@ -2558,14 +2635,71 @@ function renderYouTubeMusicFeed(entries) {
       }
     };
 
-    card.onclick = playAudio;
+    const ytmCb = card.querySelector('.ytm-select-cb');
+    const toggleSel = (checked) => {
+      if (!state.selectedMusicPaths) state.selectedMusicPaths = new Set();
+      if (!state.selectedTrackItemsByEntry) state.selectedTrackItemsByEntry = new Map();
+      if (checked) {
+        state.selectedMusicPaths.add(entryVal);
+        state.selectedTrackItemsByEntry.set(entryVal, Object.assign({}, track, {
+          name: track.title,
+          series: track.artist || 'YouTube Music',
+          type: 'audio',
+          is_stream: true,
+          source_url: track.url,
+          raw_playlist_entry: entryVal
+        }));
+      } else {
+        state.selectedMusicPaths.delete(entryVal);
+        state.selectedTrackItemsByEntry.delete(entryVal);
+      }
+      if (ytmCb) ytmCb.checked = checked;
+      card.classList.toggle('selected', checked);
+      if (typeof updateMusicBatchBar === 'function') updateMusicBatchBar();
+    };
+    if (ytmCb) {
+      ytmCb.onclick = (e) => {
+        e.stopPropagation();
+        _lastYtmSelIdx = ytmIdx;
+        toggleSel(ytmCb.checked);
+      };
+    }
+
+    card.onclick = (e) => {
+      if (e && (e.ctrlKey || e.metaKey)) {
+        _lastYtmSelIdx = ytmIdx;
+        toggleSel(!state.selectedMusicPaths.has(entryVal));
+        return;
+      }
+      if (e && e.shiftKey && _lastYtmSelIdx >= 0) {
+        const lo = Math.min(_lastYtmSelIdx, ytmIdx);
+        const hi = Math.max(_lastYtmSelIdx, ytmIdx);
+        for (let i = lo; i <= hi; i++) {
+          const t2 = entries[i];
+          const ev2 = window.buildStreamPlaylistEntry(t2);
+          state.selectedMusicPaths.add(ev2);
+          state.selectedTrackItemsByEntry.set(ev2, Object.assign({}, t2, {
+            name: t2.title,
+            series: t2.artist || 'YouTube Music',
+            type: 'audio',
+            is_stream: true,
+            source_url: t2.url,
+            raw_playlist_entry: ev2
+          }));
+        }
+        renderYouTubeMusicFeed(entries);
+        if (typeof updateMusicBatchBar === 'function') updateMusicBatchBar();
+        return;
+      }
+      playAudio();
+    };
     card.querySelector('.btn-ytm-play').onclick = (e) => { e.stopPropagation(); playAudio(); };
     const btnYtmAddPl = card.querySelector('.btn-ytm-add-pl');
     if (btnYtmAddPl) {
       btnYtmAddPl.onclick = (e) => {
         e.stopPropagation();
         if (typeof window.openPlaylistQuickPopover === 'function') {
-          window.openPlaylistQuickPopover(btnYtmAddPl, window.buildStreamPlaylistEntry(track), track.title || 'Müzik');
+          window.openPlaylistQuickPopover(btnYtmAddPl, entryVal, track.title || 'Müzik');
         }
       };
     }
@@ -2846,18 +2980,79 @@ function getPlaylistDisplayName(plId) {
   return _t('music.all_music');
 }
 
+function isCustomPlaylistId(plId) {
+  return Boolean(plId && !['__all__', '__recs__', '__ytmusic__'].includes(String(plId)));
+}
+
+function isAutoplayActiveForCurrentContext() {
+  return Boolean(state.autoplayEnabled) && state.playbackContext !== 'playlist';
+}
+
+function syncAutoplayToggleUI() {
+  const enabled = Boolean(state.autoplayEnabled);
+  const inPlaylist = state.playbackContext === 'playlist';
+  const tip = inPlaylist
+    ? _t('radio.disabled_in_playlist')
+    : (enabled ? _t('radio.toggle_on') : _t('radio.toggle_off'));
+
+  const btnBar = document.getElementById('btn-autoplay-toggle');
+  if (btnBar) {
+    btnBar.classList.toggle('active', enabled && !inPlaylist);
+    btnBar.classList.toggle('context-disabled', inPlaylist);
+    btnBar.title = tip;
+    btnBar.setAttribute('data-tooltip', tip);
+  }
+  const btnRecs = document.getElementById('btn-toggle-autoplay-recs');
+  if (btnRecs) {
+    btnRecs.classList.toggle('active', enabled && !inPlaylist);
+    btnRecs.textContent = inPlaylist
+      ? `📻 ${_t('radio.disabled_in_playlist')}`
+      : (enabled ? _t('music.auto_radio_on') : _t('music.auto_radio_off'));
+  }
+  if (typeof broadcastPlayerState === 'function') {
+    broadcastPlayerState(true);
+  }
+}
+
+window.toggleAutoplayEnabled = function(forceVal = null) {
+  const nextVal = (typeof forceVal === 'boolean') ? forceVal : !Boolean(state.autoplayEnabled);
+  state.autoplayEnabled = nextVal;
+  state.autoplayRecommendations = nextVal;
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.save_settings) {
+    window.pywebview.api.save_settings({
+      autoplay_enabled: nextVal,
+      autoplay_recommendations: nextVal
+    });
+  }
+  if (!nextVal || state.playbackContext === 'playlist') {
+    clearTimeout(_radioLookaheadTimer);
+    state._radioPreparedTrack = null;
+    if (typeof updateUpNextRadioPill === 'function') updateUpNextRadioPill(null);
+  } else if (state.currentTrack && (state.currentTrack.type === 'audio' || state.currentTrack.category === 'Müzik')) {
+    if (typeof triggerRadioLookahead === 'function') triggerRadioLookahead(state.currentTrack, false);
+  }
+  syncAutoplayToggleUI();
+  showToast(nextVal ? _t('radio.toast_on') : _t('radio.toast_off'));
+};
+
 function _playResolvedTrackItem(tr, plId, fallbackTracks, idx) {
   if (!tr) return;
+  const effPlId = plId || state.currentMusicPlaylistId || '__all__';
+  const ctx = isCustomPlaylistId(effPlId) ? 'playlist' : 'library';
+  state.activePlayingPlaylistId = effPlId;
+  state.playbackContext = ctx;
+  syncAutoplayToggleUI();
   if (tr.is_stream && tr.source_url && !String(tr.url || '').includes('/yt_stream')) {
     window.streamMediaDirect(tr.source_url, 'audio', {
       title: tr.name,
       channel: tr.channel || tr.series || '',
-      thumbnail: tr.thumb_url || ''
+      thumbnail: tr.thumb_url || '',
+      playbackContext: ctx,
+      playlistId: effPlId
     });
     return;
   }
-  state.activePlayingPlaylistId = plId || state.currentMusicPlaylistId || '__all__';
-  const fullPlTracks = getTracksForPlaylist(state.activePlayingPlaylistId, '');
+  const fullPlTracks = getTracksForPlaylist(effPlId, '');
   state.musicPlaylist = fullPlTracks.length > 0 ? fullPlTracks : (fallbackTracks || [tr]).slice();
   const realIdx = state.musicPlaylist.findIndex(t => t.path === tr.path);
   state.musicIndex = realIdx !== -1 ? realIdx : (typeof idx === 'number' ? idx : 0);
@@ -2876,7 +3071,7 @@ function updateMusicBatchBar() {
   }
   bar.style.display = 'flex';
   if (cntEl) cntEl.textContent = _t('pl.batch_selected', { count });
-  const isCustomPl = state.currentMusicPlaylistId && !['__all__', '__fav__', '__recs__', '__ytmusic__'].includes(state.currentMusicPlaylistId);
+  const isCustomPl = state.currentTab === 'tab-muzik' && state.musicActiveSubTab === 'library' && state.currentMusicPlaylistId && !['__all__', '__fav__', '__recs__', '__ytmusic__'].includes(state.currentMusicPlaylistId);
   if (btnRem) btnRem.style.display = isCustomPl ? 'inline-flex' : 'none';
 }
 
@@ -2887,10 +3082,14 @@ function renderMusicTracks() {
   container.innerHTML = '';
 
   const isCustomPl = Boolean(state.currentMusicPlaylistId && !['__all__', '__fav__', '__recs__', '__ytmusic__'].includes(state.currentMusicPlaylistId));
+  const btnBulkAdd = document.getElementById('btn-bulk-add-tracks');
+  if (btnBulkAdd) btnBulkAdd.style.display = isCustomPl ? 'inline-flex' : 'none';
 
   if (state.currentMusicPlaylistId === '__fav__') {
+    titleEl.removeAttribute('data-i18n-skip');
     titleEl.textContent = _t('music.favorites');
   } else if (state.currentMusicPlaylistId === '__recs__') {
+    titleEl.removeAttribute('data-i18n-skip');
     titleEl.textContent = _t('music.recs_heading');
     const recs = state.musicRecommendations || [];
     const qRec = (state.musicSearchQuery || '').trim().toLowerCase();
@@ -2934,8 +3133,10 @@ function renderMusicTracks() {
     });
     return;
   } else if (state.currentMusicPlaylistId !== '__all__') {
+    titleEl.setAttribute('data-i18n-skip', '1');
     titleEl.textContent = '📋 ' + state.currentMusicPlaylistId;
   } else {
+    titleEl.removeAttribute('data-i18n-skip');
     titleEl.textContent = _t('music.all_music');
   }
 
@@ -2992,8 +3193,14 @@ function renderMusicTracks() {
     if (cb) {
       cb.onclick = (e) => {
         e.stopPropagation();
-        if (cb.checked) state.selectedMusicPaths.add(entryVal);
-        else state.selectedMusicPaths.delete(entryVal);
+        if (!state.selectedTrackItemsByEntry) state.selectedTrackItemsByEntry = new Map();
+        if (cb.checked) {
+          state.selectedMusicPaths.add(entryVal);
+          state.selectedTrackItemsByEntry.set(entryVal, tr);
+        } else {
+          state.selectedMusicPaths.delete(entryVal);
+          state.selectedTrackItemsByEntry.delete(entryVal);
+        }
         state.lastSelectedMusicIdx = idx;
         row.classList.toggle('selected', cb.checked);
         updateMusicBatchBar();
@@ -3069,18 +3276,26 @@ function renderMusicTracks() {
     // Satır tıklama: Ctrl/Shift çoklu seçim veya doğrudan oynatma
     row.onclick = (e) => {
       if (e.ctrlKey || e.metaKey) {
-        if (state.selectedMusicPaths.has(entryVal)) state.selectedMusicPaths.delete(entryVal);
-        else state.selectedMusicPaths.add(entryVal);
+        if (!state.selectedTrackItemsByEntry) state.selectedTrackItemsByEntry = new Map();
+        if (state.selectedMusicPaths.has(entryVal)) {
+          state.selectedMusicPaths.delete(entryVal);
+          state.selectedTrackItemsByEntry.delete(entryVal);
+        } else {
+          state.selectedMusicPaths.add(entryVal);
+          state.selectedTrackItemsByEntry.set(entryVal, tr);
+        }
         state.lastSelectedMusicIdx = idx;
         renderMusicTracks();
         return;
       }
       if (e.shiftKey && state.lastSelectedMusicIdx >= 0) {
+        if (!state.selectedTrackItemsByEntry) state.selectedTrackItemsByEntry = new Map();
         const lo = Math.min(state.lastSelectedMusicIdx, idx);
         const hi = Math.max(state.lastSelectedMusicIdx, idx);
         for (let i = lo; i <= hi; i++) {
           const ev = tracks[i].raw_playlist_entry || tracks[i].path;
           state.selectedMusicPaths.add(ev);
+          state.selectedTrackItemsByEntry.set(ev, tracks[i]);
         }
         renderMusicTracks();
         return;
@@ -3130,8 +3345,9 @@ function _renderPlaylistPopoverBody() {
     chk.onchange = () => {
       if (!window.pywebview || !window.pywebview.api) return;
       if (isBatch) {
+        const addFn = window.pywebview.api.add_tracks_to_playlist || window.pywebview.api.batch_add_to_playlist;
         const apiCall = chk.checked
-          ? window.pywebview.api.batch_add_to_playlist(plName, _plPopoverTargetEntries)
+          ? addFn.call(window.pywebview.api, plName, _plPopoverTargetEntries)
           : window.pywebview.api.batch_remove_from_playlist(plName, _plPopoverTargetEntries);
         apiCall.then(res => {
           if (res && res.playlists) state.playlists = res.playlists;
@@ -3236,7 +3452,8 @@ window.openTrackContextMenu = function(x, y, tr, entryVal, idx, tracksList) {
       state.playlists[newName] = [];
       const entries = _plPopoverTargetEntries.slice();
       if (entries.length > 0) {
-        window.pywebview.api.batch_add_to_playlist(newName, entries).then(res => {
+        const addFn = window.pywebview.api.add_tracks_to_playlist || window.pywebview.api.batch_add_to_playlist;
+        addFn.call(window.pywebview.api, newName, entries).then(res => {
           if (res && res.playlists) state.playlists = res.playlists;
           _renderPlaylistPopoverBody();
           renderMusicPlaylistsSidebar();
@@ -3290,19 +3507,209 @@ window.openTrackContextMenu = function(x, y, tr, entryVal, idx, tracksList) {
       window.pywebview.api.batch_remove_from_playlist(plName, sel).then(res => {
         if (res && res.playlists) state.playlists = res.playlists;
         state.selectedMusicPaths.clear();
+        if (state.selectedTrackItemsByEntry) state.selectedTrackItemsByEntry.clear();
         state.lastSelectedMusicIdx = -1;
         renderMusicPlaylistsSidebar();
         renderMusicTracks();
+        updateMusicBatchBar();
         showToast(`➖ ${res.removed || sel.length} parça '${plName}' listesinden çıkarıldı.`);
       });
+    };
+  }
+  const btnBatchQueue = document.getElementById('btn-batch-add-queue');
+  if (btnBatchQueue) {
+    btnBatchQueue.onclick = () => {
+      const sel = Array.from(state.selectedMusicPaths || []);
+      if (sel.length === 0) return;
+      const allMusic = (state.libraryFiles || []).filter(f => f.type === 'audio' || f.category === 'Müzik' || f.series === 'Müzik');
+      let addedQ = 0;
+      sel.forEach(entry => {
+        let obj = state.selectedTrackItemsByEntry ? state.selectedTrackItemsByEntry.get(entry) : null;
+        if (!obj) obj = _parsePlaylistTrackItem(entry, allMusic);
+        if (obj) {
+          state.upNextQueue.push(obj);
+          addedQ++;
+        }
+      });
+      state.selectedMusicPaths.clear();
+      if (state.selectedTrackItemsByEntry) state.selectedTrackItemsByEntry.clear();
+      state.lastSelectedMusicIdx = -1;
+      updateMusicBatchBar();
+      if (state.currentTab === 'tab-muzik') {
+        if (state.musicActiveSubTab === 'ytmusic') renderYouTubeMusicFeed(state.ytMusicEntries || []);
+        else renderMusicTracks();
+      } else if (state.currentTab === 'tab-kutuphane') {
+        renderLibrary();
+      }
+      showToast(_t('pl.bulk_queued_toast', { count: addedQ }));
     };
   }
   const btnBatchClear = document.getElementById('btn-batch-clear');
   if (btnBatchClear) {
     btnBatchClear.onclick = () => {
       state.selectedMusicPaths.clear();
+      if (state.selectedTrackItemsByEntry) state.selectedTrackItemsByEntry.clear();
       state.lastSelectedMusicIdx = -1;
-      renderMusicTracks();
+      updateMusicBatchBar();
+      if (state.currentTab === 'tab-muzik') {
+        if (state.musicActiveSubTab === 'ytmusic') renderYouTubeMusicFeed(state.ytMusicEntries || []);
+        else renderMusicTracks();
+      } else if (state.currentTab === 'tab-kutuphane') {
+        renderLibrary();
+      }
+    };
+  }
+
+  // ==================== v5.2.0 TOPLU ŞARKI EKLEME MODALI ====================
+  let _bulkAddTargetPl = '';
+  let _bulkAddSelected = new Set();
+  let _bulkAddCandidates = [];
+
+  function _updateBulkConfirmBtn() {
+    const btnOk = document.getElementById('btn-bulk-add-confirm');
+    if (!btnOk) return;
+    const n = _bulkAddSelected.size;
+    btnOk.disabled = n === 0;
+    btnOk.textContent = _t('pl.bulk_confirm', { count: n });
+  }
+
+  function _renderBulkAddRows(queryStr = '') {
+    const listEl = document.getElementById('bulk-add-tracks-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+    const q = (queryStr || '').trim().toLowerCase();
+    const plEntries = (state.playlists && Array.isArray(state.playlists[_bulkAddTargetPl])) ? state.playlists[_bulkAddTargetPl] : [];
+    const existingKeys = new Set(plEntries.map(_playlistEntryKey));
+
+    const visible = _bulkAddCandidates.filter(c => {
+      if (!q) return true;
+      return (c.title || '').toLowerCase().includes(q) || (c.artist || '').toLowerCase().includes(q);
+    });
+
+    if (visible.length === 0) {
+      listEl.innerHTML = `<div class="empty-state" style="padding:20px; text-align:center;">${escapeHtml(_t('pl.bulk_empty'))}</div>`;
+      _updateBulkConfirmBtn();
+      return;
+    }
+
+    visible.forEach(c => {
+      const k = _playlistEntryKey(c.entry);
+      const inPl = existingKeys.has(k);
+      const checked = inPl || _bulkAddSelected.has(c.entry);
+      const row = document.createElement('label');
+      row.className = `bulk-add-row${inPl ? ' in-pl' : ''}`;
+      row.innerHTML = `
+        <input type="checkbox" ${checked ? 'checked' : ''} ${inPl ? 'disabled' : ''}>
+        <div class="bulk-add-info">
+          <span class="bulk-add-title" data-i18n-skip="1">${escapeHtml(c.title)}</span>
+          <span class="bulk-add-meta" data-i18n-skip="1">${escapeHtml(c.artist || c.sourceLabel || '')}</span>
+        </div>
+        ${inPl ? `<span class="bulk-add-badge">${escapeHtml(_t('pl.in_playlist_badge'))}</span>` : ''}
+        ${c.duration_string ? `<span class="bulk-add-dur">${escapeHtml(c.duration_string)}</span>` : ''}
+      `;
+      const chk = row.querySelector('input');
+      if (chk && !inPl) {
+        chk.onchange = () => {
+          if (chk.checked) _bulkAddSelected.add(c.entry);
+          else _bulkAddSelected.delete(c.entry);
+          _updateBulkConfirmBtn();
+        };
+      }
+      listEl.appendChild(row);
+    });
+    _updateBulkConfirmBtn();
+  }
+
+  window.openBulkAddTracksModal = function(plName) {
+    if (!plName || !isCustomPlaylistId(plName) || plName === '__fav__') return;
+    _bulkAddTargetPl = plName;
+    _bulkAddSelected = new Set();
+    const seenKeys = new Set();
+    _bulkAddCandidates = [];
+
+    const pushCand = (title, artist, entry, duration_string, sourceLabel) => {
+      if (!entry) return;
+      const k = _playlistEntryKey(entry);
+      if (!k || seenKeys.has(k)) return;
+      seenKeys.add(k);
+      _bulkAddCandidates.push({ title: title || 'Track', artist: artist || '', entry, duration_string: duration_string || '', sourceLabel: sourceLabel || '' });
+    };
+
+    const allMusic = (state.libraryFiles || []).filter(f => f.type === 'audio' || f.category === 'Müzik' || f.series === 'Müzik');
+    allMusic.forEach(f => pushCand(f.name, f.series || f.category || '', f.path, f.duration_string || '', 'Library'));
+    (_ytmusicFeedEntries || []).forEach(t => pushCand(t.title, t.artist || 'YouTube Music', window.buildStreamPlaylistEntry(t), t.duration_string || '', 'YouTube Music'));
+    (state.musicRecommendations || []).forEach(r => pushCand(r.title, r.channel || 'YouTube Music', window.buildStreamPlaylistEntry(r), r.duration_string || '', 'Recommended'));
+
+    const modal = document.getElementById('modal-bulk-add-tracks');
+    const plBadge = document.getElementById('bulk-add-pl-name');
+    const inpSrch = document.getElementById('input-bulk-add-search');
+    if (plBadge) plBadge.textContent = `📋 ${plName}`;
+    if (inpSrch) inpSrch.value = '';
+    _renderBulkAddRows('');
+    if (modal) modal.style.display = 'flex';
+  };
+
+  window.closeBulkAddTracksModal = function() {
+    const modal = document.getElementById('modal-bulk-add-tracks');
+    if (modal) modal.style.display = 'none';
+    _bulkAddTargetPl = '';
+    _bulkAddSelected = new Set();
+  };
+
+  const btnBulkOpen = document.getElementById('btn-bulk-add-tracks');
+  if (btnBulkOpen) btnBulkOpen.onclick = () => window.openBulkAddTracksModal(state.currentMusicPlaylistId);
+  const btnBulkClose = document.getElementById('btn-close-bulk-add-modal');
+  if (btnBulkClose) btnBulkClose.onclick = () => window.closeBulkAddTracksModal();
+  const btnBulkCancel = document.getElementById('btn-bulk-add-cancel');
+  if (btnBulkCancel) btnBulkCancel.onclick = () => window.closeBulkAddTracksModal();
+  const inpBulkSrch = document.getElementById('input-bulk-add-search');
+  if (inpBulkSrch) inpBulkSrch.oninput = (e) => _renderBulkAddRows(e.target.value);
+  const btnBulkSelAll = document.getElementById('btn-bulk-select-all');
+  if (btnBulkSelAll) {
+    btnBulkSelAll.onclick = () => {
+      const q = (inpBulkSrch ? inpBulkSrch.value : '').trim().toLowerCase();
+      const plEntries = (state.playlists && Array.isArray(state.playlists[_bulkAddTargetPl])) ? state.playlists[_bulkAddTargetPl] : [];
+      const existingKeys = new Set(plEntries.map(_playlistEntryKey));
+      _bulkAddCandidates.forEach(c => {
+        if (q && !(c.title || '').toLowerCase().includes(q) && !(c.artist || '').toLowerCase().includes(q)) return;
+        if (!existingKeys.has(_playlistEntryKey(c.entry))) {
+          _bulkAddSelected.add(c.entry);
+        }
+      });
+      _renderBulkAddRows(q);
+    };
+  }
+  const btnBulkClrAll = document.getElementById('btn-bulk-clear-all');
+  if (btnBulkClrAll) {
+    btnBulkClrAll.onclick = () => {
+      _bulkAddSelected.clear();
+      _renderBulkAddRows(inpBulkSrch ? inpBulkSrch.value : '');
+    };
+  }
+  const btnBulkConfirm = document.getElementById('btn-bulk-add-confirm');
+  if (btnBulkConfirm) {
+    btnBulkConfirm.onclick = () => {
+      if (!_bulkAddTargetPl || _bulkAddSelected.size === 0 || !window.pywebview || !window.pywebview.api) return;
+      const entries = Array.from(_bulkAddSelected);
+      const addFn = window.pywebview.api.add_tracks_to_playlist || window.pywebview.api.batch_add_to_playlist;
+      addFn.call(window.pywebview.api, _bulkAddTargetPl, entries).then(res => {
+        if (res && res.playlists) state.playlists = res.playlists;
+        const added = (res && typeof res.added === 'number') ? res.added : entries.length;
+        const skipped = (res && typeof res.skipped === 'number') ? res.skipped : 0;
+        window.closeBulkAddTracksModal();
+        renderMusicPlaylistsSidebar();
+        renderMusicTracks();
+        showToast(_t('pl.bulk_added_toast', { added, skipped }));
+      });
+    };
+  }
+
+  // Ana alt oynatıcı çubuğu Otomatik Müzik (Radyo) aç/kapa anahtarı
+  const btnAutoplayToggle = document.getElementById('btn-autoplay-toggle');
+  if (btnAutoplayToggle) {
+    btnAutoplayToggle.onclick = (e) => {
+      e.stopPropagation();
+      window.toggleAutoplayEnabled();
     };
   }
 
@@ -3359,11 +3766,9 @@ document.getElementById('btn-play-all-music').onclick = () => {
   }
   const tracks = getTracksForPlaylist(state.currentMusicPlaylistId || '__all__', '');
   if (tracks.length > 0) {
-    state.activePlayingPlaylistId = state.currentMusicPlaylistId || '__all__';
-    state.musicPlaylist = tracks;
-    state.musicIndex = 0;
-    playMediaItem(tracks[0]);
-    showToast(`▶️ ${getPlaylistDisplayName(state.activePlayingPlaylistId)} oynatılıyor`);
+    const plId = state.currentMusicPlaylistId || '__all__';
+    _playResolvedTrackItem(tracks[0], plId, tracks, 0);
+    showToast(`▶️ ${getPlaylistDisplayName(plId)} oynatılıyor`);
   }
 };
 
@@ -3375,11 +3780,10 @@ document.getElementById('btn-shuffle-all-music').onclick = () => {
   }
   const tracks = getTracksForPlaylist(state.currentMusicPlaylistId || '__all__', '');
   if (tracks.length > 0) {
-    state.activePlayingPlaylistId = state.currentMusicPlaylistId || '__all__';
-    state.musicPlaylist = tracks;
-    state.musicIndex = Math.floor(Math.random() * tracks.length);
-    playMediaItem(tracks[state.musicIndex]);
-    showToast(`🔀 ${getPlaylistDisplayName(state.activePlayingPlaylistId)} karışık çalınıyor`);
+    const plId = state.currentMusicPlaylistId || '__all__';
+    const rIdx = Math.floor(Math.random() * tracks.length);
+    _playResolvedTrackItem(tracks[rIdx], plId, tracks, rIdx);
+    showToast(`🔀 ${getPlaylistDisplayName(plId)} karışık çalınıyor`);
   }
 };
 
@@ -4777,7 +5181,7 @@ function playNextTrack() {
       return;
     }
   }
-  if (state.currentTrack && state.currentTrack.is_stream && state.autoplayRecommendations) {
+  if (state.playbackContext !== 'playlist' && state.currentTrack && state.currentTrack.is_stream && isAutoplayActiveForCurrentContext()) {
     if (typeof playNextRecommendedSong === 'function' && playNextRecommendedSong()) {
       return;
     }
@@ -4787,7 +5191,7 @@ function playNextTrack() {
   }
   const tracks = getMusicPlaylistTracks();
   if (!tracks || tracks.length === 0) {
-    if (typeof playNextRecommendedSong === 'function' && playNextRecommendedSong()) {
+    if (state.playbackContext !== 'playlist' && isAutoplayActiveForCurrentContext() && typeof playNextRecommendedSong === 'function' && playNextRecommendedSong()) {
       return;
     }
     showToast('ℹ️ Seçili çalma listesinde müzik bulunamadı.');
@@ -4805,7 +5209,7 @@ function playNextTrack() {
     state.musicIndex = ((typeof state.musicIndex === 'number' ? state.musicIndex : -1) + 1) % tracks.length;
   }
   const nextSong = tracks[state.musicIndex];
-  playMediaItem(nextSong);
+  _playResolvedTrackItem(nextSong, state.activePlayingPlaylistId, tracks, state.musicIndex);
   showToast(`⏭ ${getPlaylistDisplayName(state.activePlayingPlaylistId)}: ${nextSong.name}`);
 }
 
@@ -4981,7 +5385,7 @@ function setupMediaEvents(el) {
     if (seekSlider) seekSlider.value = pct;
     if (timeCurrent) timeCurrent.textContent = formatSeconds(el.currentTime);
     if (timeDuration) timeDuration.textContent = formatSeconds(el.duration);
-    if (el === audioEl && state.autoplayRecommendations && state.currentTrack && !state._radioPreparedTrack && !state._radioLookaheadTriggered) {
+    if (el === audioEl && isAutoplayActiveForCurrentContext() && state.currentTrack && !state._radioPreparedTrack && !state._radioLookaheadTriggered) {
       const remSec = el.duration - el.currentTime;
       if (remSec > 2 && remSec <= 42 && typeof triggerRadioLookahead === 'function') {
         state._radioLookaheadTriggered = true;
@@ -5045,8 +5449,35 @@ function setupMediaEvents(el) {
       }
       return;
     }
-    // Eğer şu an canlı öneri akışı çalıyorsa ve Otomatik Öneri Radyosu açıksa sıradaki öneriyi çal
-    if (state.currentTrack && state.currentTrack.is_stream && state.autoplayRecommendations) {
+    // Çalma listesi modunda (playbackContext === 'playlist') Otomatik Müzik KESİNLİKLE çalışmasın
+    if (state.playbackContext === 'playlist') {
+      const tracks = getMusicPlaylistTracks();
+      if (!tracks || tracks.length === 0) {
+        state.isPlaying = false;
+        updatePlayPauseUI(false);
+        broadcastPlayerState(true);
+        return;
+      }
+      if (state.currentTrack) {
+        const cIdx = tracks.findIndex(t => t.path === state.currentTrack.path);
+        if (cIdx !== -1) state.musicIndex = cIdx;
+      }
+      if (!state.isShuffle && state.musicIndex >= tracks.length - 1) {
+        if (state.repeatMode === 'all') {
+          state.musicIndex = 0;
+          _playResolvedTrackItem(tracks[0], state.activePlayingPlaylistId, tracks, 0);
+        } else {
+          state.isPlaying = false;
+          updatePlayPauseUI(false);
+          broadcastPlayerState(true);
+        }
+        return;
+      }
+      playNextTrack();
+      return;
+    }
+    // Eğer şu an canlı öneri akışı çalıyorsa ve Otomatik Müzik açıksa sıradaki öneriyi çal
+    if (state.currentTrack && state.currentTrack.is_stream && isAutoplayActiveForCurrentContext()) {
       if (typeof playNextRecommendedSong === 'function' && playNextRecommendedSong()) {
         return;
       }
@@ -5054,7 +5485,7 @@ function setupMediaEvents(el) {
     const tracks = getMusicPlaylistTracks();
     if (tracks && tracks.length > 0) {
       if (state.repeatMode === 'off' && state.musicIndex >= tracks.length - 1) {
-        if (state.autoplayRecommendations && typeof playNextRecommendedSong === 'function' && playNextRecommendedSong()) {
+        if (isAutoplayActiveForCurrentContext() && typeof playNextRecommendedSong === 'function' && playNextRecommendedSong()) {
           return;
         }
         state.isPlaying = false;
@@ -5062,7 +5493,7 @@ function setupMediaEvents(el) {
         return;
       }
       playNextTrack();
-    } else if (state.autoplayRecommendations && typeof playNextRecommendedSong === 'function' && playNextRecommendedSong()) {
+    } else if (isAutoplayActiveForCurrentContext() && typeof playNextRecommendedSong === 'function' && playNextRecommendedSong()) {
       return;
     } else {
       state.isPlaying = false;
@@ -5817,6 +6248,12 @@ function applySettingsUI(cfg) {
     const cVol = document.getElementById('cinema-vol-slider');
     if (cVol) cVol.value = v;
   }
+  if (typeof cfg.autoplay_enabled === 'boolean' || typeof cfg.autoplay_recommendations === 'boolean') {
+    const apVal = (typeof cfg.autoplay_enabled === 'boolean') ? cfg.autoplay_enabled : Boolean(cfg.autoplay_recommendations);
+    state.autoplayEnabled = apVal;
+    state.autoplayRecommendations = apVal;
+    if (typeof syncAutoplayToggleUI === 'function') syncAutoplayToggleUI();
+  }
   if (typeof cfg.eq_enabled === 'boolean') {
     eqPowerEnabled = cfg.eq_enabled;
     const eqChk = document.getElementById('eq-power');
@@ -5940,6 +6377,9 @@ function reRenderDynamicViewsForLanguage() {
   try {
     _lastQueueOrderSig = '';
     if (typeof pollQueue === 'function') pollQueue();
+  } catch (e) {}
+  try {
+    if (typeof syncAutoplayToggleUI === 'function') syncAutoplayToggleUI();
   } catch (e) {}
   if (state.currentTrack) {
     const npA = document.getElementById('np-artist');
@@ -7282,19 +7722,26 @@ window.handleMiniAction = function(action, arg) {
     }
   } else if (action === 'toggle_bg_mode') {
     window.toggleBackgroundMusicMode();
+  } else if (action === 'toggle_autoplay') {
+    if (typeof window.toggleAutoplayEnabled === 'function') window.toggleAutoplayEnabled();
+    return;
   } else if (action === 'play_track_path') {
     const p = String(arg || '');
-    const found = (state.libraryFiles || []).find(f => f.path === p || f.url === p);
+    const plId = state.currentMusicPlaylistId || '__all__';
+    const plTracks = (typeof getTracksForPlaylist === 'function') ? getTracksForPlaylist(plId) : (state.libraryFiles || []);
+    const foundIdx = plTracks.findIndex(f => f.path === p || f.url === p);
+    const found = foundIdx >= 0 ? plTracks[foundIdx] : (state.libraryFiles || []).find(f => f.path === p || f.url === p);
     if (found) {
-      playMediaItem(found);
+      _playResolvedTrackItem(found, plId, plTracks, Math.max(0, foundIdx));
     }
   } else if (action === 'play_track_index') {
     const idx = parseInt(arg, 10);
+    const plId = state.currentMusicPlaylistId || '__all__';
     const tracks = (typeof getTracksForPlaylist === 'function')
-      ? getTracksForPlaylist(state.currentMusicPlaylistId || '__all__')
+      ? getTracksForPlaylist(plId)
       : (state.libraryFiles || []);
     if (tracks && tracks[idx]) {
-      playMediaItem(tracks[idx]);
+      _playResolvedTrackItem(tracks[idx], plId, tracks, idx);
     }
   } else if (action === 'switch_playlist') {
     const pl = String(arg || '__all__');
@@ -7354,7 +7801,9 @@ function broadcastPlayerState(forceImmediate = false) {
     isFav: state.currentTrack ? state.currentTrack.is_fav : false,
     isShuffle: state.isShuffle,
     repeatMode: state.repeatMode,
-    isBackgroundMode: Boolean(state.isBackgroundMode)
+    isBackgroundMode: Boolean(state.isBackgroundMode),
+    autoplayEnabled: Boolean(state.autoplayEnabled),
+    playbackContext: state.playbackContext || 'library'
   };
   window.pywebview.api.update_player_state(payload);
 }
@@ -7938,6 +8387,12 @@ window.streamMediaDirect = function(urlOrQuery, mode = 'video', meta = {}) {
   const thumbUrl = (meta && (meta.thumbnail || meta.thumb_url)) || '';
   const prefQ = (meta && meta.preferred_quality) ? meta.preferred_quality : (state.preferredStreamQuality || '1080p');
 
+  state.playbackContext = (meta && meta.playbackContext) ? meta.playbackContext : 'single';
+  if (meta && meta.playlistId) {
+    state.activePlayingPlaylistId = meta.playlistId;
+  }
+  if (typeof syncAutoplayToggleUI === 'function') syncAutoplayToggleUI();
+
   const allowStreamTabSwitch = !(meta && meta.autoSwitchTab === false);
   // Eğer video izlenecekse (ve arka plan otomatik geçiş değilse) anında Sinema sekmesine geç ve Yükleniyor katmanını göster
   if (mode === 'video') {
@@ -8512,7 +8967,7 @@ function updateUpNextRadioPill(info) {
   const pill = document.getElementById('np-up-next-pill');
   const txt = document.getElementById('np-up-next-text');
   if (!pill || !txt) return;
-  if (!state.autoplayRecommendations || !info || !info.title) {
+  if (!isAutoplayActiveForCurrentContext() || !info || !info.title) {
     pill.style.display = 'none';
     return;
   }
@@ -8524,13 +8979,13 @@ function updateUpNextRadioPill(info) {
 }
 
 window.onRadioNextPrepared = function(info) {
-  if (!info) return;
+  if (!info || !isAutoplayActiveForCurrentContext()) return;
   if (info.generation && Number(info.generation) !== Number(window._radioGeneration)) return;
   updateUpNextRadioPill(info);
 };
 
 function triggerRadioLookahead(trackItem, force = false) {
-  if (!state.autoplayRecommendations || !trackItem) return;
+  if (!isAutoplayActiveForCurrentContext() || !trackItem) return;
   if (!window.pywebview || !window.pywebview.api || !window.pywebview.api.prepare_next_radio_track) return;
   const { seedQ, vid } = _buildRadioSeedFromTrack(trackItem);
   const gen = window._radioGeneration;
@@ -8559,6 +9014,12 @@ function scheduleMusicRecommendationRefresh(trackItem) {
   state._radioLookaheadTriggered = false;
   updateUpNextRadioPill(null);
 
+  if (state.playbackContext === 'playlist') {
+    const pillEl = document.getElementById('np-up-next-pill');
+    if (pillEl) pillEl.style.display = 'none';
+    return;
+  }
+
   if (trackItem && window.pywebview && window.pywebview.api && window.pywebview.api.record_radio_played) {
     window.pywebview.api.record_radio_played({
       video_id: trackItem.video_id || '',
@@ -8573,10 +9034,10 @@ function scheduleMusicRecommendationRefresh(trackItem) {
     loadMusicRecommendations(seedQ, vid, false);
   }, 600);
 
-  if (state.autoplayRecommendations && trackItem && (trackItem.type === 'audio' || trackItem.category === 'Müzik')) {
+  if (isAutoplayActiveForCurrentContext() && trackItem && (trackItem.type === 'audio' || trackItem.category === 'Müzik')) {
     const genSnap = window._radioGeneration;
     _radioLookaheadTimer = setTimeout(() => {
-      if (genSnap !== window._radioGeneration || !state.autoplayRecommendations) return;
+      if (genSnap !== window._radioGeneration || !isAutoplayActiveForCurrentContext()) return;
       state._radioLookaheadTriggered = true;
       triggerRadioLookahead(trackItem, false);
     }, 2200);
@@ -8763,6 +9224,7 @@ function playRecommendedQueue(startIndex = 0) {
 let _playedRecIdsSession = new Set();
 
 function playNextRecommendedSong() {
+  if (!isAutoplayActiveForCurrentContext()) return false;
   if (state._radioLoadingNext) return true;
   if (window.pywebview && window.pywebview.api && window.pywebview.api.consume_next_radio_track) {
     state._radioLoadingNext = true;
@@ -8937,21 +9399,9 @@ function initChannelsAndRecommendationsEvents() {
   const btnToggleAutoRecs = document.getElementById('btn-toggle-autoplay-recs');
   if (btnToggleAutoRecs) {
     btnToggleAutoRecs.onclick = () => {
-      state.autoplayRecommendations = !state.autoplayRecommendations;
-      btnToggleAutoRecs.classList.toggle('active', state.autoplayRecommendations);
-      btnToggleAutoRecs.textContent = `📻 Otomatik Öneri Radyosu: ${state.autoplayRecommendations ? 'Açık' : 'Kapalı'}`;
-      if (window.pywebview && window.pywebview.api) {
-        window.pywebview.api.save_settings({ autoplay_recommendations: state.autoplayRecommendations });
+      if (typeof window.toggleAutoplayEnabled === 'function') {
+        window.toggleAutoplayEnabled();
       }
-      if (!state.autoplayRecommendations) {
-        state._radioPreparedTrack = null;
-        updateUpNextRadioPill(null);
-      } else if (state.currentTrack && (state.currentTrack.type === 'audio' || state.currentTrack.category === 'Müzik')) {
-        triggerRadioLookahead(state.currentTrack, false);
-      }
-      showToast(state.autoplayRecommendations
-        ? '📻 Otomatik Öneri Radyosu Açıldı: Liste bittiğinde benzer şarkılar otomatik çalacak.'
-        : '📻 Otomatik Öneri Radyosu Kapatıldı.');
     };
   }
   const inpCustomRec = document.getElementById('input-music-rec-custom');

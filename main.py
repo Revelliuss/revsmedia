@@ -429,7 +429,7 @@ def ensure_yt_dlp():
 # ==================== UYGULAMA KİMLİĞİ & MERKEZİ KLASÖR MİMARİSİ ====================
 APP_ID = "revs_media_studio"
 APP_NAME = "Revs Media Studio"
-APP_VERSION = "5.1.0"
+APP_VERSION = "5.2.0"
 
 USER_PROFILE = os.environ.get("USERPROFILE", os.path.expanduser("~"))
 LEGACY_TYPO_DIR = os.path.join(USER_PROFILE, "Revs_Vi_Libary")
@@ -446,6 +446,7 @@ DEFAULT_SETTINGS = {
     "language": "auto",
     "theme": "purple",
     "bg_style": "aurora",
+    "autoplay_enabled": True,
 }
 
 _PY_I18N_MESSAGES = {
@@ -4947,6 +4948,77 @@ RADIO_NEGATIVE_KEYWORDS = (
     "canlı yayın", "canli yayin", "haber", "belgesel"
 )
 
+# ==================== YOUTUBE MÜZİK KEŞFET TEKİL PARÇA FİLTRESİ (v5.2.0) ====================
+YTMUSIC_MIN_DURATION_SEC = 90
+YTMUSIC_MAX_DURATION_SEC = 450
+
+YTMUSIC_SPAM_SUBSTRINGS = (
+    "megamix", "non-stop", "nonstop", "şarkılar 202", "sarkilar 202",
+    "pop şarkılar", "pop sarkilar", "türkçe pop", "turkce pop",
+    "en iyi şarkılar", "en iyi sarkilar", "hit şarkılar", "hit sarkilar",
+    "radyo", "compilation", "full album", "playlist", "top 50", "top 100",
+    "1 hour", "1 saat", "2 hours", "3 hours", "dj set", "best of",
+    "continuous", "mashup mix", "medley", "canlı yayın", "canli yayin",
+    "live stream", "podcast", "reaction", "fragman", "trailer", "mixtape",
+    "en iyi remixler", "1 saatlik", "kesintisiz", "aralıksız"
+)
+YTMUSIC_MIX_WORD_RE = re.compile(r'\bmix\b', re.IGNORECASE)
+
+
+def _is_valid_ytmusic_single_track(cand):
+    """
+    YouTube Müzik keşfet ve arama sonuçları için sıkı tekil şarkı filtresi:
+    - Süre: yalnızca 90–450 saniye arası
+    - Derleme, mix, radyo, liste spam başlıkları kesin reddedilir
+    """
+    if not isinstance(cand, dict):
+        return False, "invalid_candidate"
+    title = str(cand.get("title") or cand.get("name") or "").strip()
+    if not title:
+        return False, "empty_title"
+    artist = str(cand.get("artist") or cand.get("channel") or cand.get("uploader") or "").strip()
+    dur_val = cand.get("duration")
+    if dur_val is None or dur_val == 0:
+        dur_val = cand.get("duration_string")
+    dur_sec = _parse_duration_to_seconds(dur_val)
+    if dur_sec < YTMUSIC_MIN_DURATION_SEC or dur_sec > YTMUSIC_MAX_DURATION_SEC:
+        return False, f"duration_out_of_range:{dur_sec}"
+    t_low = title.lower()
+    haystack = f"{t_low} {artist.lower()}"
+    for kw in YTMUSIC_SPAM_SUBSTRINGS:
+        if kw in haystack:
+            return False, f"spam_keyword:{kw}"
+    if YTMUSIC_MIX_WORD_RE.search(t_low):
+        return False, "spam_keyword:mix"
+    return True, "ok"
+
+
+def _score_ytmusic_single_track(cand):
+    """Resmi tekil parça sinyallerine (VEVO, - Topic, Official Audio/Video, Lyrics) yüksek puan verir."""
+    if not isinstance(cand, dict):
+        return 0
+    score = 0
+    t_low = str(cand.get("title") or "").lower()
+    a_low = str(cand.get("artist") or cand.get("channel") or "").lower()
+    if "vevo" in a_low:
+        score += 35
+    if "- topic" in a_low or a_low.endswith("topic"):
+        score += 35
+    if "official audio" in t_low:
+        score += 28
+    elif "official music video" in t_low:
+        score += 26
+    elif "official video" in t_low:
+        score += 22
+    elif "lyric" in t_low:
+        score += 18
+    elif "audio" in t_low:
+        score += 12
+    dur = _parse_duration_to_seconds(cand.get("duration") or cand.get("duration_string"))
+    if 150 <= dur <= 300:
+        score += 10
+    return score
+
 
 def _normalize_music_dedup_key(text):
     """Başlık bazlı tekrar kontrolü için normalize metin anahtarı üretir."""
@@ -5120,6 +5192,7 @@ class AppApi:
             "youtube_browser_cookies": "none",
             "discord_enabled": True,
             "discord_client_id": DiscordRPCManager.DEFAULT_CLIENT_ID,
+            "autoplay_enabled": True,
             "autoplay_recommendations": True,
             "video_list_view_mode": "grid",
             "preferred_stream_quality": "1080p",
@@ -5150,7 +5223,12 @@ class AppApi:
                     ck_val = str(data.get("youtube_browser_cookies") or "").strip().lower()
                     if ck_val in ("chrome", "edge", "brave", "opera", "firefox", "vivaldi", "chromium", "auto"):
                         data["youtube_browser_cookies"] = "none"
+                    if "autoplay_enabled" not in data and "autoplay_recommendations" in data:
+                        data["autoplay_enabled"] = bool(data.get("autoplay_recommendations"))
                     default.update(data)
+                    ap_val = bool(default.get("autoplay_enabled", default.get("autoplay_recommendations", True)))
+                    default["autoplay_enabled"] = ap_val
+                    default["autoplay_recommendations"] = ap_val
             except Exception:
                 pass
         if default.get("youtube_browser_cookies") in ("chrome", "edge", "brave", "opera", "firefox", "vivaldi", "chromium", "auto"):
@@ -5424,7 +5502,7 @@ class AppApi:
             pass
         return None
 
-    def _direct_youtube_search_fallback(self, query, limit=20):
+    def _direct_youtube_search_fallback(self, query, limit=20, hl="tr", gl="TR"):
         """
         Doğrudan YouTube arama sayfasından ytInitialData JSON verisini çok hızlı (~0.4sn) ayıklar.
         İzlenme sayısı, yayınlanma tarihi, kanal kimliği ve süre bilgilerini eksiksiz döndürür.
@@ -5436,7 +5514,9 @@ class AppApi:
 
         try:
             encoded_q = urllib.parse.quote(query)
-            url = f"https://www.youtube.com/results?search_query={encoded_q}&hl=tr&gl=TR"
+            hl_val = urllib.parse.quote(str(hl or "tr"))
+            gl_val = urllib.parse.quote(str(gl or "TR"))
+            url = f"https://www.youtube.com/results?search_query={encoded_q}&hl={hl_val}&gl={gl_val}"
             html_text = safe_http_get_text(url, timeout=14)
             if not html_text:
                 return None
@@ -9403,65 +9483,109 @@ class AppApi:
                 "total_loaded": len(entries)
             }
 
-    # ==================== YOUTUBE MUZIK (UYGULAMA ICI YEREL KESIF & CALMA LISTELERI) ====================
-    def get_youtube_music_feed(self, query="", category="trends", limit=30, force_refresh=False):
+    # ==================== YOUTUBE MUZIK (UYGULAMA ICI YEREL GLOBAL KESIF & TEKIL PARCA MOTORU v5.2.0) ====================
+    def get_youtube_music_feed(self, query="", category="global", limit=30, force_refresh=False):
         """
-        YouTube Muzik icin iframe portali yerine dogrudan uygulama ici yerel muzik
-        parcalari, calma listeleri ve hit sarkilari getirir.
+        Global, cok-dilli ve yalnizca tekil parca (90-450 sn, derleme/mix/radyo spam'i haric)
+        odakli YouTube Muzik kesif ve arama beslemesi.
         """
         try:
-            limit = max(10, min(60, int(limit or 30)))
+            limit = max(8, min(60, int(limit or 30)))
             q_clean = (query or "").strip()
-            cat = (category or "trends").lower().strip()
+            raw_cat = (category or "global").lower().strip()
+            cat_aliases = {
+                "trends": "global",
+                "all": "global",
+                "rap": "hiphop",
+                "lofi": "electronic",
+                "edm": "electronic",
+                "acoustic": "classics",
+            }
+            cat = cat_aliases.get(raw_cat, raw_cat)
 
-            category_queries = {
-                "trends": "türkçe trend müzikler hit şarkılar 2026",
-                "pop": "türkçe pop hit 2026 şarkılar",
-                "rap": "türkçe rap hiphop hit",
-                "rock": "türkçe rock alternatif müzik",
-                "acoustic": "türkçe akustik şarkılar dinlendirici",
-                "lofi": "lofi hip hop chill beats relax",
-                "global": "global top hits billboard music songs",
-                "edm": "electronic dance music hits mix"
+            query_pools = {
+                "pop": [
+                    ("The Weeknd Blinding Lights official audio", "en", "US", "pop"),
+                    ("Demi Lovato Cool for the Summer official audio", "en", "US", "pop"),
+                    ("Dua Lipa Levitating official music video", "en", "US", "pop"),
+                    ("Billie Eilish Birds of a Feather official audio", "en", "US", "pop"),
+                    ("Bruno Mars Harry Styles official audio", "en", "US", "pop"),
+                    ("Sabrina Carpenter Olivia Rodrigo official video", "en", "US", "pop"),
+                ],
+                "rock": [
+                    ("Arctic Monkeys Do I Wanna Know official video", "en", "US", "rock"),
+                    ("Tame Impala The Less I Know The Better audio", "en", "US", "rock"),
+                    ("The Long Faces Jane lyrics", "en", "US", "rock"),
+                    ("Radiohead The Strokes official music video", "en", "US", "rock"),
+                    ("Cage The Elephant Nirvana official audio", "en", "US", "rock"),
+                ],
+                "hiphop": [
+                    ("Kendrick Lamar Not Like Us official audio", "en", "US", "hiphop"),
+                    ("Frank Ocean SZA official audio", "en", "US", "hiphop"),
+                    ("Travis Scott Tyler The Creator official video", "en", "US", "hiphop"),
+                    ("Eminem Outkast official music video", "en", "US", "hiphop"),
+                ],
+                "electronic": [
+                    ("Daft Punk Instant Crush official video", "en", "US", "electronic"),
+                    ("Kavinsky Nightcall official audio", "en", "US", "electronic"),
+                    ("Disclosure Flume official audio", "en", "US", "electronic"),
+                    ("Nujabes Fred again official audio", "en", "US", "electronic"),
+                ],
+                "ost": [
+                    ("Hans Zimmer Interstellar Time official audio", "en", "US", "ost"),
+                    ("Ludwig Goransson Oppenheimer soundtrack audio", "en", "US", "ost"),
+                    ("Arcane Enemy Woodkid soundtrack official", "en", "US", "ost"),
+                    ("Joe Hisaishi Witcher 3 soundtrack official", "en", "US", "ost"),
+                ],
+                "classics": [
+                    ("Queen Bohemian Rhapsody official video", "en", "US", "classics"),
+                    ("Fleetwood Mac Dreams official audio", "en", "US", "classics"),
+                    ("Michael Jackson Dire Straits official video", "en", "US", "classics"),
+                    ("Pink Floyd David Bowie official audio", "en", "US", "classics"),
+                ],
+                "turkish": [
+                    ("Duman Senden Daha Guzel official video", "tr", "TR", "turkish"),
+                    ("Mor ve Otesi Bir Derdim Var official video", "tr", "TR", "turkish"),
+                    ("Sezen Aksu Tarkan official audio", "tr", "TR", "turkish"),
+                    ("Mabel Matiz Sertab Erener official video", "tr", "TR", "turkish"),
+                    ("Baris Manco Cem Karaca official audio", "tr", "TR", "turkish"),
+                ],
             }
 
-            if not q_clean:
-                effective_query = category_queries.get(cat, "türkçe pop hit müzik")
-            else:
-                effective_query = q_clean
+            if cat not in query_pools and cat != "global":
+                cat = "global"
 
-            cache_key = f"ytmusic_{cat}_{effective_query}_{limit}"
+            cache_key = f"ytmusic_v52_{cat}_{q_clean.lower()}_{limit}"
             now = time.time()
             if not hasattr(self, "_ytmusic_cache"):
                 self._ytmusic_cache = {}
+            if not hasattr(self, "_ytmusic_rot_idx"):
+                self._ytmusic_rot_idx = 0
+
             if force_refresh:
                 self._ytmusic_cache.clear()
-                self._warm_flat_ydl_inst = None
+                self._ytmusic_rot_idx += 1
             elif cache_key in self._ytmusic_cache and (now - self._ytmusic_cache[cache_key]["ts"] < 300):
-                return {"success": True, "entries": self._ytmusic_cache[cache_key]["entries"], "category": cat}
+                cached = self._ytmusic_cache[cache_key]
+                return {"success": True, "entries": cached["entries"], "category": cat, "title": cached.get("title") or cat}
 
-            flat_ydl = self._get_warm_flat_ydl()
-            if effective_query.startswith("http://") or effective_query.startswith("https://"):
-                target = effective_query
-            else:
-                target = f"ytsearch{limit}:{effective_query}"
+            is_direct_url = q_clean.startswith("http://") or q_clean.startswith("https://")
+            is_playlist_url = is_direct_url and ("list=" in q_clean or "/playlist" in q_clean)
 
-            with self._warm_flat_lock:
-                res = flat_ydl.extract_info(target, download=False)
-
-            entries = []
-            raw_entries = res.get("entries", []) if isinstance(res, dict) else []
-            for e in raw_entries:
-                if not e:
-                    continue
-                v_id = e.get("id") or ""
-                t_raw = e.get("title") or ""
-                artist = e.get("uploader") or e.get("channel") or ""
-                dur = int(e.get("duration") or 0)
-                dur_str = f"{dur//60}:{dur%60:02d}" if dur > 0 else ""
-                thumb = f"https://i.ytimg.com/vi/{v_id}/hqdefault.jpg" if v_id and len(v_id) == 11 else (e.get("thumbnail") or "")
-                url = f"https://www.youtube.com/watch?v={v_id}" if v_id else (e.get("url") or "")
-                entries.append({
+            def _normalize_raw_entry(e, bucket_name="search"):
+                if not isinstance(e, dict):
+                    return None
+                v_id = str(e.get("id") or "").strip()
+                t_raw = str(e.get("title") or "").strip()
+                if not v_id or not t_raw:
+                    return None
+                artist = str(e.get("channel") or e.get("uploader") or e.get("artist") or "YouTube Music").strip()
+                artist = re.sub(r'\s*-\s*Topic$', '', artist, flags=re.I)
+                dur = _parse_duration_to_seconds(e.get("duration") if e.get("duration") is not None else e.get("duration_string"))
+                dur_str = e.get("duration_string") or (f"{dur//60}:{dur%60:02d}" if dur > 0 else "")
+                thumb = f"https://i.ytimg.com/vi/{v_id}/hqdefault.jpg" if len(v_id) == 11 else str(e.get("thumbnail") or "")
+                url = f"https://www.youtube.com/watch?v={v_id}" if len(v_id) == 11 else str(e.get("url") or "")
+                return {
                     "id": v_id,
                     "title": t_raw,
                     "artist": artist or "YouTube Music",
@@ -9469,11 +9593,171 @@ class AppApi:
                     "duration_string": dur_str,
                     "thumbnail": thumb,
                     "url": url,
-                    "source": "ytmusic"
-                })
+                    "source": "ytmusic",
+                    "bucket": bucket_name,
+                }
 
-            self._ytmusic_cache[cache_key] = {"entries": entries, "ts": now}
-            return {"success": True, "entries": entries, "category": cat, "title": res.get("title") or effective_query}
+            def _run_search_task(q_str, hl_val, gl_val, max_n):
+                sr = self._direct_youtube_search_fallback(q_str, limit=max_n, hl=hl_val, gl=gl_val)
+                if sr and isinstance(sr, dict) and sr.get("entries"):
+                    return sr.get("entries") or []
+                try:
+                    yt_mod = ensure_yt_dlp()
+                    if yt_mod:
+                        opts = {
+                            "extract_flat": True,
+                            "skip_download": True,
+                            "quiet": True,
+                            "no_warnings": True,
+                            "ignoreerrors": True,
+                            "socket_timeout": 5,
+                            "ignoreconfig": True,
+                            "logger": YtdlQuietLogger(),
+                        }
+                        with yt_mod.YoutubeDL(opts) as ydl:
+                            info = ydl.extract_info(f"ytsearch{max_n}:{q_str}", download=False)
+                            if isinstance(info, dict) and info.get("entries"):
+                                return info.get("entries") or []
+                except Exception:
+                    pass
+                return []
+
+            if is_direct_url:
+                flat_ydl = self._get_warm_flat_ydl()
+                with self._warm_flat_lock:
+                    res = flat_ydl.extract_info(q_clean, download=False)
+                raw_entries = res.get("entries", []) if isinstance(res, dict) else []
+                entries = []
+                seen_ids = set()
+                for e in raw_entries:
+                    norm = _normalize_raw_entry(e, bucket_name="url")
+                    if not norm or norm["id"] in seen_ids:
+                        continue
+                    if not is_playlist_url:
+                        if not _is_valid_ytmusic_single_track(norm)[0]:
+                            continue
+                    seen_ids.add(norm["id"])
+                    entries.append(norm)
+                    if len(entries) >= limit:
+                        break
+                title_out = (res.get("title") if isinstance(res, dict) else "") or q_clean
+                self._ytmusic_cache[cache_key] = {"entries": entries, "ts": now, "title": title_out}
+                return {"success": True, "entries": entries, "category": cat, "title": title_out}
+
+            # Secilecek sorgu listesi
+            rot = self._ytmusic_rot_idx
+            if q_clean:
+                selected_queries = [(f"{q_clean}", "en", "US", "search")]
+                if re.search(r'[ğĞşŞıİöÖüÜçÇ]', q_clean):
+                    selected_queries = [(f"{q_clean}", "tr", "TR", "search")]
+                per_query_limit = max(24, limit + 12)
+                title_out = q_clean
+            elif cat == "global":
+                # Cok-dilli dengeli tekil parca karmasi (her seferinde farkli donusum)
+                global_buckets = ["pop", "rock", "hiphop", "ost", "classics", "electronic", "turkish"]
+                selected_queries = []
+                for b_idx, b_name in enumerate(global_buckets):
+                    pool = query_pools[b_name]
+                    pick = pool[(rot + b_idx) % len(pool)]
+                    selected_queries.append(pick)
+                per_query_limit = 16
+                title_out = "Global Discover"
+            else:
+                pool = query_pools[cat]
+                start_i = rot % len(pool)
+                selected_queries = [pool[(start_i + k) % len(pool)] for k in range(min(3, len(pool)))]
+                per_query_limit = 18
+                title_out = cat
+
+            # Paralel daemon thread'lerle hizli cekim (test_39 daemon=True zorunluluguna tam uyumlu)
+            bucket_results = {}
+            res_lock = threading.Lock()
+            workers = []
+
+            def _worker(idx_w, q_tuple):
+                q_str, hl_v, gl_v, b_name = q_tuple
+                hits = _run_search_task(q_str, hl_v, gl_v, per_query_limit)
+                with res_lock:
+                    bucket_results.setdefault(b_name, []).extend(hits)
+
+            for idx_w, qt in enumerate(selected_queries):
+                t = threading.Thread(target=_worker, args=(idx_w, qt), daemon=True)
+                workers.append(t)
+                t.start()
+            for t in workers:
+                t.join(timeout=8.5)
+
+            # Siki tekil sarki filtresi + sanatci basi maks 2 parca + puanlama
+            filtered_by_bucket = {}
+            seen_ids = set()
+            artist_counts = {}
+
+            for b_name, raw_list in bucket_results.items():
+                scored = []
+                for e in raw_list:
+                    norm = _normalize_raw_entry(e, bucket_name=b_name)
+                    if not norm or norm["id"] in seen_ids:
+                        continue
+                    ok_single, _ = _is_valid_ytmusic_single_track(norm)
+                    if not ok_single:
+                        continue
+                    seen_ids.add(norm["id"])
+                    norm["_score"] = _score_ytmusic_single_track(norm)
+                    scored.append(norm)
+                scored.sort(key=lambda x: x.get("_score", 0), reverse=True)
+                if force_refresh and len(scored) > 2:
+                    # Ilk kaliteli grubu hafif karistirarak taze gorunum ver
+                    import random as _rnd
+                    top_n = scored[:max(4, min(10, len(scored)))]
+                    _rnd.shuffle(top_n)
+                    scored = top_n + scored[len(top_n):]
+                filtered_by_bucket[b_name] = scored
+
+            # Global modda round-robin interleaving ile tek dile yigilmayi onle
+            entries = []
+            if cat == "global" and not q_clean:
+                bucket_order = [b for b in ("pop", "rock", "hiphop", "electronic", "ost", "classics", "turkish") if filtered_by_bucket.get(b)]
+                max_rounds = 10
+                turkish_cap = max(2, int(limit * 0.25))
+                turkish_added = 0
+                for rnd_i in range(max_rounds):
+                    if len(entries) >= limit:
+                        break
+                    for b_name in bucket_order:
+                        if len(entries) >= limit:
+                            break
+                        if b_name == "turkish" and turkish_added >= turkish_cap:
+                            continue
+                        b_list = filtered_by_bucket.get(b_name) or []
+                        while b_list:
+                            cand = b_list.pop(0)
+                            art_key = re.sub(r'\W+', '', cand["artist"].lower()) or cand["id"]
+                            if artist_counts.get(art_key, 0) >= 2:
+                                continue
+                            artist_counts[art_key] = artist_counts.get(art_key, 0) + 1
+                            cand.pop("_score", None)
+                            entries.append(cand)
+                            if b_name == "turkish":
+                                turkish_added += 1
+                            break
+            else:
+                merged = []
+                for b_list in filtered_by_bucket.values():
+                    merged.extend(b_list)
+                merged.sort(key=lambda x: x.get("_score", 0), reverse=True)
+                for cand in merged:
+                    if len(entries) >= limit:
+                        break
+                    art_key = re.sub(r'\W+', '', cand["artist"].lower()) or cand["id"]
+                    if not q_clean and artist_counts.get(art_key, 0) >= 2:
+                        continue
+                    artist_counts[art_key] = artist_counts.get(art_key, 0) + 1
+                    cand.pop("_score", None)
+                    entries.append(cand)
+
+            if entries:
+                self._ytmusic_cache[cache_key] = {"entries": entries, "ts": now, "title": title_out}
+            return {"success": True, "entries": entries, "category": cat, "title": title_out}
         except Exception as e:
             return {"success": False, "error": str(e), "entries": []}
 
@@ -11737,22 +12021,60 @@ class AppApi:
         self._save_playlists()
         return {"success": True, "tracks": new_order, "playlists": self._playlists}
 
-    def batch_add_to_playlist(self, name, track_paths):
-        if name not in self._playlists or not isinstance(track_paths, list):
-            return {"success": False, "added": 0}
-        existing_keys = {self._playlist_item_key(x) for x in self._playlists[name]}
+    def _normalize_playlist_track_entry(self, track):
+        if isinstance(track, str):
+            val = track.strip()
+            return val if val else ""
+        if isinstance(track, dict):
+            raw_entry = track.get("raw_playlist_entry")
+            if isinstance(raw_entry, str) and raw_entry.strip():
+                return raw_entry.strip()
+            path_val = str(track.get("path") or "").strip()
+            is_stream = bool(track.get("is_stream")) or path_val.startswith("stream://") or path_val.startswith("__stream__:")
+            if path_val and not is_stream:
+                return path_val
+            if path_val.startswith("__stream__:"):
+                return path_val
+            url_val = str(track.get("source_url") or track.get("url") or "").strip()
+            vid_val = str(track.get("video_id") or track.get("id") or "").strip()
+            if url_val or vid_val:
+                if not url_val and len(vid_val) == 11:
+                    url_val = f"https://www.youtube.com/watch?v={vid_val}"
+                payload = {
+                    "id": vid_val,
+                    "url": url_val,
+                    "name": str(track.get("title") or track.get("name") or "YouTube Music").strip(),
+                    "channel": str(track.get("artist") or track.get("channel") or track.get("series") or "YouTube Music").strip(),
+                    "thumb_url": str(track.get("thumbnail") or track.get("thumb_url") or "").strip(),
+                    "duration": _parse_duration_to_seconds(track.get("duration") if track.get("duration") is not None else track.get("duration_string")),
+                }
+                return "__stream__:" + json.dumps(payload, ensure_ascii=False)
+        return ""
+
+    def add_tracks_to_playlist(self, playlist_id, tracks):
+        if playlist_id not in self._playlists or not isinstance(tracks, list):
+            return {"success": False, "added": 0, "skipped": 0, "playlists": self._playlists}
+        existing_keys = {self._playlist_item_key(x) for x in self._playlists[playlist_id]}
         added = 0
-        for p in track_paths:
-            if not p:
+        skipped = 0
+        for tr in tracks:
+            entry = self._normalize_playlist_track_entry(tr)
+            if not entry:
+                skipped += 1
                 continue
-            k = self._playlist_item_key(p)
-            if k not in existing_keys:
-                existing_keys.add(k)
-                self._playlists[name].append(p)
-                added += 1
+            k = self._playlist_item_key(entry)
+            if k in existing_keys:
+                skipped += 1
+                continue
+            existing_keys.add(k)
+            self._playlists[playlist_id].append(entry)
+            added += 1
         if added > 0:
             self._save_playlists()
-        return {"success": True, "added": added, "playlists": self._playlists}
+        return {"success": True, "added": added, "skipped": skipped, "playlists": self._playlists}
+
+    def batch_add_to_playlist(self, name, track_paths):
+        return self.add_tracks_to_playlist(name, track_paths)
 
     def batch_remove_from_playlist(self, name, track_paths):
         if name not in self._playlists or not isinstance(track_paths, list):
@@ -12739,6 +13061,14 @@ class AppApi:
         if "download_dir" in new_settings:
             raw_dir = str(new_settings.get("download_dir") or "").strip()
             new_settings["download_dir"] = ensure_library_directories(raw_dir if raw_dir else DEFAULT_DOWNLOAD_DIR)
+        if "autoplay_enabled" in new_settings:
+            ap_b = bool(new_settings["autoplay_enabled"])
+            new_settings["autoplay_enabled"] = ap_b
+            new_settings["autoplay_recommendations"] = ap_b
+        elif "autoplay_recommendations" in new_settings:
+            ap_b = bool(new_settings["autoplay_recommendations"])
+            new_settings["autoplay_enabled"] = ap_b
+            new_settings["autoplay_recommendations"] = ap_b
         self._settings.update(new_settings)
         self._save_settings()
         invalidate_library_cache()

@@ -708,17 +708,9 @@
                 <h3 id="current-playlist-header-title">🎵 Tüm Müzikler</h3>
                 <div class="tracks-quick-actions">
                   <input type="text" id="input-music-search" class="lib-search-input" placeholder="🔍 Müziklerde ara...">
+                  <button class="btn btn-primary btn-sm" id="btn-bulk-add-tracks" style="display:none;">➕ Toplu Şarkı Ekle</button>
                   <button class="btn btn-secondary btn-sm" id="btn-play-all-music">▶ Tümünü Çal</button>
                   <button class="btn btn-secondary btn-sm" id="btn-shuffle-all-music">🔀 Karıştır</button>
-                </div>
-              </div>
-
-              <div class="music-batch-bar" id="music-batch-bar" style="display:none;">
-                <span class="music-batch-count" id="music-batch-count">0 parça seçildi</span>
-                <div class="music-batch-actions">
-                  <button class="btn btn-primary btn-xs" id="btn-batch-add-pl">➕ Listeye Ekle</button>
-                  <button class="btn btn-outline btn-xs" id="btn-batch-remove-pl" style="display:none;">➖ Listeden Çıkar</button>
-                  <button class="btn btn-secondary btn-xs" id="btn-batch-clear">✕ Temizle</button>
                 </div>
               </div>
 
@@ -777,31 +769,31 @@
                     </button>
                   </div>
 
-                  <!-- Popüler Çalma Listeleri & Tür Çipleri -->
+                  <!-- Global & Tür Filtre Çipleri (Tekil Parça Odaklı) -->
                   <div class="ytmusic-chips-scroll" id="ytmusic-category-chips">
-                    <button class="ytmusic-cat-chip active" data-cat="trends">🔥 Trendler &amp; Zirve</button>
-                    <button class="ytmusic-cat-chip" data-cat="pop">🇹🇷 Türkçe Pop Hit</button>
-                    <button class="ytmusic-cat-chip" data-cat="rap">🎧 Türkçe Rap &amp; Trap</button>
-                    <button class="ytmusic-cat-chip" data-cat="acoustic">☕ Akustik &amp; Sakin</button>
-                    <button class="ytmusic-cat-chip" data-cat="rock">🎸 Rock &amp; Alternatif</button>
-                    <button class="ytmusic-cat-chip" data-cat="lofi">🌙 Lo-Fi &amp; Chill</button>
-                    <button class="ytmusic-cat-chip" data-cat="global">🌍 Global Top Hits</button>
-                    <button class="ytmusic-cat-chip" data-cat="edm">⚡ Elektronik &amp; Dans</button>
+                    <button class="ytmusic-cat-chip active" data-cat="global">🌍 Tümü (Global)</button>
+                    <button class="ytmusic-cat-chip" data-cat="pop">✨ Pop</button>
+                    <button class="ytmusic-cat-chip" data-cat="rock">🎸 Rock &amp; Indie</button>
+                    <button class="ytmusic-cat-chip" data-cat="hiphop">🎧 Hip-Hop &amp; R&amp;B</button>
+                    <button class="ytmusic-cat-chip" data-cat="electronic">🌙 Elektronik / Lo-Fi</button>
+                    <button class="ytmusic-cat-chip" data-cat="ost">🎬 Film &amp; Oyun (OST)</button>
+                    <button class="ytmusic-cat-chip" data-cat="classics">🏆 Klasikler</button>
+                    <button class="ytmusic-cat-chip" data-cat="turkish">🇹🇷 Türkçe</button>
                   </div>
                 </div>
 
                 <!-- Şarkı Listesi Başlık & Kontrol Çubuğu -->
                 <div class="video-listing-toolbar" style="margin-bottom: 12px;">
                   <div class="vlt-left">
-                    <h3 class="section-subtitle" id="ytmusic-feed-title" style="margin:0;">🔴 YouTube Müzik: Trend Hit Şarkılar</h3>
+                    <h3 class="section-subtitle" id="ytmusic-feed-title" style="margin:0;">🔴 YouTube Müzik: Global Keşfet</h3>
                     <span class="vlt-count-badge" id="ytmusic-feed-count-badge">0 Parça</span>
                   </div>
                   <div class="vlt-right" style="display:flex; gap:8px;">
                     <button class="btn btn-primary btn-xs" id="btn-ytmusic-play-all" title="Tüm Şarkıları Sırayla Çal">
                       <span>▶ Tümünü Dinle</span>
                     </button>
-                    <button class="btn btn-outline btn-xs" id="btn-ytmusic-refresh" title="Listeyi Yenile">
-                      <span>🔄 Yenile</span>
+                    <button class="btn btn-outline btn-xs" id="btn-ytmusic-refresh" title="Listeyi Yenile / Karıştır">
+                      <span>🔀 Yenile / Karıştır</span>
                     </button>
                     <button class="btn btn-outline btn-xs" id="btn-ytm-open-browser" title="Tarayıcıda Aç">
                       <span>🌐 Web</span>
@@ -1617,6 +1609,9 @@
         <button class="btn-icon" id="btn-repeat" data-tooltip="Tekrar Çal" title="Tekrar Çal">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
         </button>
+        <button class="btn-icon active" id="btn-autoplay-toggle" data-tooltip="Otomatik Müzik (Radyo): Açık" title="Otomatik Müzik (Radyo): Açık">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/></svg>
+        </button>
       </div>
       <div class="playback-bar">
         <span class="time-text" id="time-current">0:00</span>
@@ -1650,6 +1645,42 @@
       </div>
     </div>
   </footer>
+
+  <!-- ==================== YÜZEN ÇOKLU SEÇİM ÇUBUĞU (v5.2.0) ==================== -->
+  <div class="music-batch-bar floating-batch-bar" id="music-batch-bar" style="display:none;">
+    <span class="music-batch-count" id="music-batch-count">0 parça seçildi</span>
+    <div class="music-batch-actions">
+      <button class="btn btn-primary btn-xs" id="btn-batch-add-pl">➕ Listeye Ekle ▾</button>
+      <button class="btn btn-secondary btn-xs" id="btn-batch-add-queue">⏭ Kuyruğa Ekle</button>
+      <button class="btn btn-outline btn-xs" id="btn-batch-remove-pl" style="display:none;">➖ Listeden Çıkar</button>
+      <button class="btn btn-secondary btn-xs" id="btn-batch-clear">✕ Seçimi Temizle</button>
+    </div>
+  </div>
+
+  <!-- ==================== TOPLU ŞARKI EKLEME MODALI (v5.2.0) ==================== -->
+  <div class="modal-overlay" id="modal-bulk-add-tracks" style="display:none;">
+    <div class="modal-box bulk-add-modal-box">
+      <div class="modal-header">
+        <div>
+          <h3 id="bulk-add-modal-title">➕ Toplu Şarkı Ekle</h3>
+          <span class="pl-meta-text" id="bulk-add-pl-name" data-i18n-skip="1"></span>
+        </div>
+        <button class="btn-icon modal-close" id="btn-close-bulk-add-modal">✕</button>
+      </div>
+      <div class="modal-search-row">
+        <input type="text" id="input-bulk-add-search" placeholder="🔍 Kütüphane veya keşfet parçalarında ara...">
+        <div class="pl-selection-btns">
+          <button class="btn-sm" id="btn-bulk-select-all">Tümünü Seç</button>
+          <button class="btn-sm" id="btn-bulk-clear-all">Temizle</button>
+        </div>
+      </div>
+      <div class="bulk-add-list" id="bulk-add-tracks-list"></div>
+      <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+        <button class="btn btn-outline btn-sm" id="btn-bulk-add-cancel">İptal</button>
+        <button class="btn btn-primary btn-sm" id="btn-bulk-add-confirm" disabled>Seçilenleri Ekle (0)</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ==================== OYNATMA LİSTESİ SEÇİCİ MODAL ==================== -->
   <div class="modal-overlay" id="modal-playlist" style="display:none;">

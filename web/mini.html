@@ -446,7 +446,7 @@
     .transport-row {
       display: flex;
       align-items: center;
-      gap: 3px;
+      gap: 2px;
     }
 
     .btn-t-action {
@@ -473,6 +473,13 @@
     .btn-t-action.active {
       color: var(--accent-hover);
       background: rgba(var(--accent-rgb), 0.25);
+    }
+
+    .btn-t-action.context-disabled {
+      opacity: 0.45;
+      border: 1px dashed rgba(var(--accent-rgb), 0.55);
+      background: transparent;
+      color: var(--text-sub);
     }
 
     .btn-hero-play {
@@ -891,6 +898,7 @@
           </button>
           <button class="btn-t-action" id="btn-next" title="Sonraki Şarkı">⏭</button>
           <button class="btn-t-action" id="btn-repeat" title="Tekrar Çal">🔁</button>
+          <button class="btn-t-action active" id="btn-mini-autoplay" title="Otomatik Müzik (Radyo): Açık">∞</button>
         </div>
 
         <div class="volume-row">
@@ -1237,7 +1245,32 @@
       if (btnBg && typeof state.isBackgroundMode === 'boolean') {
         btnBg.classList.toggle('active', state.isBackgroundMode);
       }
+
+      if (typeof state.autoplayEnabled === 'boolean' || typeof state.playbackContext === 'string') {
+        updateMiniAutoplayUI(
+          typeof state.autoplayEnabled === 'boolean' ? state.autoplayEnabled : _miniAutoplayEnabled,
+          state.playbackContext || _miniPlaybackContext
+        );
+      }
     };
+
+    let _miniAutoplayEnabled = true;
+    let _miniPlaybackContext = 'library';
+
+    function updateMiniAutoplayUI(enabled, playbackContext) {
+      _miniAutoplayEnabled = Boolean(enabled);
+      if (playbackContext) _miniPlaybackContext = String(playbackContext);
+      const btnAp = document.getElementById('btn-mini-autoplay');
+      if (!btnAp) return;
+      const inPlaylist = _miniPlaybackContext === 'playlist';
+      btnAp.classList.toggle('active', _miniAutoplayEnabled && !inPlaylist);
+      btnAp.classList.toggle('context-disabled', inPlaylist);
+      if (inPlaylist) {
+        btnAp.title = 'Otomatik Müzik: Çalma listesinde devre dışı';
+      } else {
+        btnAp.title = _miniAutoplayEnabled ? 'Otomatik Müzik (Radyo): Açık' : 'Otomatik Müzik (Radyo): Kapalı';
+      }
+    }
 
     // ==================== ETKİLEŞİM VE OLAY DİNLEYİCİLERİ ====================
     document.addEventListener('DOMContentLoaded', () => {
@@ -1340,6 +1373,14 @@
         btnMiniBgMode.onclick = () => triggerAction('toggle_bg_mode');
       }
 
+      const btnMiniAutoplay = document.getElementById('btn-mini-autoplay');
+      if (btnMiniAutoplay) {
+        btnMiniAutoplay.onclick = () => {
+          updateMiniAutoplayUI(!_miniAutoplayEnabled, _miniPlaybackContext);
+          triggerAction('toggle_autoplay');
+        };
+      }
+
       document.getElementById('btn-pin').onclick = () => {
         if (window.pywebview && window.pywebview.api) {
           window.pywebview.api.toggle_pin_mini().then(res => {
@@ -1410,6 +1451,11 @@
                 applyMiniTheme(effTheme);
                 if (cfg.mini_opacity) {
                   applyMiniOpacity(cfg.mini_opacity);
+                }
+                if (typeof cfg.autoplay_enabled === 'boolean') {
+                  updateMiniAutoplayUI(cfg.autoplay_enabled, _miniPlaybackContext);
+                } else if (typeof cfg.autoplay_recommendations === 'boolean') {
+                  updateMiniAutoplayUI(cfg.autoplay_recommendations, _miniPlaybackContext);
                 }
               }
             });
